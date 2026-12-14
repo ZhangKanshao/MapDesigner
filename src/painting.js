@@ -2,7 +2,6 @@
   const STORAGE_KEY = `mapdesigner.${window.MapTemplate.key}.paint.v1`;
   const layer = document.getElementById('paint-layer');
   const context = layer.getContext('2d');
-  const pickButton = document.getElementById('pick-country');
   const eraseButton = document.getElementById('erase-map');
   const wasteButton = document.getElementById('toggle-wasteland');
   const undoButton = document.getElementById('undo-map');
@@ -21,18 +20,31 @@
   let renderedView;
   let operationQueue = Promise.resolve();
   let pendingOperations = 0;
-  const history = [];
+  const history = [], future = [];
+  const redoButton = document.getElementById('redo-map');
+  const historyList = document.getElementById('edit-history');
+  let locks = new Set();
   let historyChanges = 0;
   function updateUndo() {
+    redoButton.disabled = !future.length || pendingOperations > 0;
+    redoButton.title = future.length ? '重做：' + future.at(-1).label : '暂无可重做的操作';
+    if (!pendingOperations) {
+      historyList.replaceChildren(...history.slice().reverse().map(entry => {
+        const row = document.createElement('li');
+        row.textContent = entry.label + (entry.changes.length ? ' · ' + entry.changes.length + ' 块' : '');
+        return row;
+      }));
+    }
     undoButton.disabled = history.length === 0 || pendingOperations > 0;
     undoButton.title = history.length ? `撤销：${history[history.length - 1].label}` : '暂无可撤销的操作';
   }
   function remember(entry) {
     entry.changes ||= [];
+    future.length = 0;
     history.push(entry);
     historyChanges += entry.changes.length;
     // Bound memory by both operation count and changed location count, never map bitmaps.
-    while (history.length > 30 || (historyChanges > 150000 && history.length > 1)) {
+    while (history.length > 100 || (historyChanges > 150000 && history.length > 1)) {
       historyChanges -= history.shift().changes.length;
     }
     updateUndo();
@@ -63,7 +75,7 @@
         });
       });
       for (const id of Object.keys(owners)) {
-        if (!metadata.locations[id] || kinds[id] === 1 || (!allowWasteland && kinds[id] === 2)) delete owners[id];
+        if (!metadata.locations[id] || kinds[id] === 1) delete owners[id];
       }
       purgeDeletedCountries();
       return metadata;
@@ -87,13 +99,11 @@
     return changes;
   }
   function updateTools() {
-    pickButton.setAttribute('aria-pressed', String(mode === 'pick-country'));
     eraseButton.setAttribute('aria-pressed', String(mode === 'erase'));
     wasteButton.setAttribute('aria-checked', String(allowWasteland));
-    wasteButton.title = allowWasteland ? '关闭荒地着色并还原已着色荒地' : '允许荒地着色';
+    wasteButton.title = allowWasteland ? '禁止继续绘制荒地，保留已有着色' : '允许荒地着色';
     viewport.classList.toggle('paint-mode', mode === 'paint');
     viewport.classList.toggle('erase-mode', mode === 'erase');
-    viewport.classList.toggle('pick-country-mode', mode === 'pick-country');
   }
   function getPixel(point) {
     const bounds = image.getBoundingClientRect();
@@ -117,31 +127,27 @@
     pendingOperations++;
     updateUndo();
     layer.dataset.busy = 'true';
-    operationQueue = operationQueue.then(operation).catch(() => { status.textContent = '地图着色数据加载失败，请重试。'; }).finally(() => {
+    const result = operationQueue.then(operation);
+    operationQueue = result.catch(() => { status.textContent = '地图着色数据加载失败，请重试。'; }).finally(() => {
       pendingOperations--;
       layer.dataset.busy = String(pendingOperations > 0);
       updateUndo();
       scheduleRender();
     });
+    return result;
   }
-  function stopCountryPick() {
-    if (mode !== 'pick-country') return;
-    mode = 'pan';
-    status.textContent = '';
-    updateTools();
+  // A new gesture or snapshot supersedes an outstanding lookup on a cold map.
+  for (const event of ['pointerdown', 'hashchange', 'editor-reset']) {
+    window.addEventListener(event, () => { countryPickRequest++; }, true);
   }
   async function pickCountry(pixel) {
     const request = ++countryPickRequest;
-    const isCurrent = () => mode === 'pick-country' && countryPickRequest === request;
+    const isCurrent = () => request === countryPickRequest && mode === 'pan' &&
+      !mapLoading && !restoringMapView && !CountryCapitals.selected() && !GroupStore.pickingMember();
     try {
       const id = await locationAt(pixel, await ready());
       await operationQueue;
-      if (!isCurrent() || document.querySelector('dialog[open]')) return;
-      if (window.MapDesignerData.paintMeta.kinds[id] !== 1 && window.CountryStore.openInfo(owners[id])) {
-        stopCountryPick();
-      } else {
-        status.textContent = '请点击已着色的地块。';
-      }
+      if (isCurrent() && owners[id]) CountryStore.openInfo(CountryStore.displayId(owners[id]));
     } catch {
       if (isCurrent()) status.textContent = '无法读取地块，请重试。';
     }
@@ -153,39 +159,60 @@
       window.GroupStore.pickMember(event.detail);
       return;
     }
-    if (mode === 'pan') return;
     const pixel = getPixel(event.detail);
     if (!pixel) return;
-    if (mode === 'pick-country') {
-      pickCountry(pixel);
+    if (mode === 'pan') {
+      // Releasing a long press should not open a dialog, even without movement.
+      if ((event.detail.duration ?? 0) < 450) pickCountry(pixel);
       return;
     }
-    const operation = { pixel, mode, level: loadedAdminLevel, country: window.CountryStore.selected() };
+    const brush = currentBrush();
     enqueue(async () => {
-      const metadata = await ready();
-      const id = await locationAt(operation.pixel, metadata);
-      const kinds = window.MapDesignerData.paintMeta.kinds;
-      if (kinds[id] === 1) { status.textContent = '海洋和湖泊不能着色。'; return; }
-      if (kinds[id] === 2 && !allowWasteland) { status.textContent = '请先打开荒地着色。'; return; }
-      if (operation.mode === 'paint' && !window.CountryStore.list().some(country => country.id === operation.country)) return;
-      let targets = [id];
-      if (operation.level !== window.MapTemplate.baseLevel) {
-        const parent = metadata.locations[id]?.[2]?.[metadata.parentOrder.indexOf(operation.level)];
-        if (!parent) { status.textContent = '此地块未定义该等级的归属。'; return; }
-        targets = groupMembers[operation.level].get(parent) || [];
-      }
-      let changed = 0;
-      const changes = [];
-      for (const target of targets) {
-        if (kinds[target] === 1 || (kinds[target] === 2 && !allowWasteland)) continue;
-        if (operation.mode === 'erase') {
-          if (owners[target]) { changes.push([target, owners[target]]); delete owners[target]; changed++; }
-        } else if (owners[target] !== operation.country) { changes.push([target, owners[target] || null]); owners[target] = operation.country; changed++; }
-      }
-      if (changes.length) remember({ label: operation.mode === 'erase' ? '擦除' : '着色', changes });
-      status.textContent = `已${operation.mode === 'erase' ? '还原' : '着色'} ${changed} 个地块`;
-      persist();
+      const id = await locationAt(pixel, await ready());
+      paint(targets(id, brush.level), brush);
     });
+  });
+  function targets(id, level) {
+    const metadata = window.MapDesignerData.meta;
+    const kind = window.MapDesignerData.paintMeta.kinds[id];
+    if (level === window.MapTemplate.baseLevel || kind === 1 || (kind === 2 && !allowWasteland)) return [id];
+    const parent = metadata.locations[id]?.[2]?.[metadata.parentOrder.indexOf(level)];
+    return parent ? groupMembers[level].get(parent) || [] : [];
+  }
+  function currentBrush() {
+    return { mode, level: loadedAdminLevel, country: window.CountryStore.selected(), empty: document.getElementById('only-empty').checked };
+  }
+  function blocked(id, brush) {
+    const kind = window.MapDesignerData.paintMeta.kinds[id];
+    if (kind == null || kind === 1) return '海洋和湖泊不能着色。';
+    if (kind === 2 && !allowWasteland && !brush.clearWaste) return '请先打开荒地着色。';
+    if (locks.has(owners[id]) || (brush.mode === 'paint' && locks.has(brush.country))) return '国家领土已锁定。';
+    if (brush.empty && brush.mode === 'paint' && owners[id]) return '已启用只填空白。';
+    return '';
+  }
+  function paint(ids, brush) {
+    if (brush.mode === 'paint' && !window.CountryStore.list().some(country => country.id === brush.country)) return;
+    const owner = brush.mode === 'erase' ? null : brush.country;
+    const changes = [];
+    let reason = '', skipped = 0;
+    for (const id of ids) {
+      const skip = blocked(id, brush);
+      if (skip) { reason = skip; skipped++; continue; }
+      if ((owners[id] || null) === owner) continue;
+      changes.push([id, owners[id] || null]);
+      if (owner) owners[id] = owner; else delete owners[id];
+    }
+    const label = brush.label || (owner ? '着色' : '擦除');
+    if (changes.length) { remember({ label, changes }); persist(); }
+    status.textContent = changes.length ? label + ' ' + changes.length + ' 个地块' + (skipped ? '，跳过 ' + skipped + ' 个' : '')
+      : reason || '没有可更改的地块。';
+    return changes.length;
+  }
+  document.getElementById('clear-waste').onclick = () => enqueue(async () => {
+    await ready();
+    const ids = Object.keys(owners).map(Number).filter(id => window.MapDesignerData.paintMeta.kinds[id] === 2 && !locks.has(owners[id]));
+    if (!ids.length) { status.textContent = '没有可清除的荒地。'; return; }
+    if (window.confirm('清除 ' + ids.length + ' 个未锁定的荒地归属？')) paint(ids, { mode:'erase', clearWaste:true, label:'清除荒地' });
   });
   window.addEventListener('country-selection', event => {
     mode = event.detail.id ? 'paint' : 'pan';
@@ -193,24 +220,6 @@
     status.textContent = selected ? `着色：${window.CountryStore.fullName(selected) || '未命名国家'}` : '';
     updateTools();
   });
-  pickButton.addEventListener('click', () => {
-    if (mode === 'pick-country') {
-      stopCountryPick();
-      return;
-    }
-    window.CountryStore.select(null);
-    countryPickRequest++;
-    mode = 'pick-country';
-    status.textContent = '点击已着色的地块查看国家信息。';
-    updateTools();
-  });
-  window.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && mode === 'pick-country' && !document.querySelector('dialog[open]')) {
-      event.preventDefault();
-      stopCountryPick();
-    }
-  });
-  window.addEventListener('hashchange', stopCountryPick);
   eraseButton.addEventListener('click', () => {
     const enable = mode !== 'erase';
     window.CountryStore.select(null);
@@ -224,23 +233,7 @@
     enqueue(async () => {
       await ready();
       allowWasteland = desired;
-      if (!allowWasteland) {
-        const kinds = window.MapDesignerData.paintMeta.kinds;
-        for (const id of Object.keys(owners)) if (kinds[id] === 2) {
-          delete owners[id];
-        }
-        // A setting change is not undoable. Do not let older edits resurrect
-        // wasteland ownership that this setting has explicitly cleared.
-        for (let i = history.length - 1; i >= 0; i--) {
-          const entry = history[i];
-          const retained = entry.changes.filter(([id]) => kinds[id] !== 2);
-          historyChanges -= entry.changes.length - retained.length;
-          entry.changes = retained;
-          if (!retained.length && !entry.countries && !entry.groups) history.splice(i, 1);
-        }
-        updateUndo();
-        status.textContent = '荒地着色已关闭，已还原所有荒地。';
-      } else status.textContent = '荒地着色已开启。';
+      status.textContent = desired ? '荒地着色已开启。' : '已停止绘制荒地，原有着色保留。';
       updateTools();
       persist();
     });
@@ -266,30 +259,32 @@
   window.addEventListener('groups-changed', ({ detail: { before, label } }) => {
     enqueue(() => remember({ label, groups: before }));
   });
-  undoButton.addEventListener('click', () => {
-    if (!history.length || pendingOperations) return;
-    enqueue(async () => {
-      const entry = history.pop();
-      historyChanges -= entry.changes.length;
-      if (entry.countries) window.CountryStore.restore(entry.countries);
-      if (entry.groups) {
-        window.GroupStore.restore(entry.groups);
-        if (!entry.countries) {
-          status.textContent = `已撤销${entry.label}`;
-          return;
-        }
+  function step(source, destination) {
+    if (!source.length || pendingOperations) return;
+    enqueue(() => {
+      const entry = source.pop();
+      historyChanges += (source === history ? -1 : 1) * entry.changes.length;
+      const inverse = { label: entry.label, changes: entry.changes.map(([id]) => [id, owners[id] || null]) };
+      if (entry.countries) inverse.countries = CountryStore.list();
+      if (entry.groups) inverse.groups = GroupStore.list();
+      if (entry.countries) CountryStore.restore(entry.countries);
+      if (entry.groups) GroupStore.restore(entry.groups);
+      if (entry.annotations) {
+        inverse.annotations = CountryLabels.overrides();
+        CountryLabels.setOverrides(entry.annotations);
       }
-      const validCountries = new Set(window.CountryStore.list().map(country => country.id));
-      for (const [id, previousOwner] of entry.changes) {
-        if (previousOwner && validCountries.has(previousOwner) && (allowWasteland || window.MapDesignerData.paintMeta?.kinds[id] !== 2)) owners[id] = previousOwner;
+      for (const [id, owner] of entry.changes) {
+        if (owner) owners[id] = owner;
         else delete owners[id];
       }
+      destination.push(inverse);
       updateTools();
-      persist();
-      status.textContent = `已撤销${entry.label}`;
+      if (entry.changes.length || entry.countries) persist();
+      status.textContent = (source === history ? '已撤销' : '已重做') + entry.label;
     });
-  });
-
+  }
+  undoButton.onclick = () => step(history, future);
+  redoButton.onclick = () => step(future, history);
 
   function scheduleRender() {
     ++renderSequence;
@@ -303,11 +298,23 @@
     }
     requestRender();
   }
+  let displayed;
+  window.addEventListener('vassal-depth-changed', () => {
+    displayed = null;
+    scheduleRender();
+  });
   function requestRender() {
     if (!renderFrame && !rendering) renderFrame = requestAnimationFrame(() => {
       renderFrame = 0;
       renderTerritories();
     });
+  }
+  function renderOwners(depth) {
+    if (depth === null) return owners;
+    if (displayed?.revision !== paintRevision || displayed.depth !== depth) {
+      displayed = { revision: paintRevision, depth, owners: CountryStore.displayOwners(owners) };
+    }
+    return displayed.owners;
   }
   function readFrame() {
     const bounds = image.getBoundingClientRect(), view = viewport.getBoundingClientRect();
@@ -316,7 +323,7 @@
       offsetX: bounds.left - view.left, offsetY: bounds.top - view.top,
       width: viewport.clientWidth, height: viewport.clientHeight, ratio: window.devicePixelRatio || 1,
       level: loadedBoundaryDisplay === 'countries' ? 'countries' : loadedBoundariesHidden ? 'none' : loadedAdminLevel,
-      colors: window.MapAppearance.capture(),
+      colors: window.MapAppearance.renderColors(),
       groupRevision: window.GroupStore.outlineRevision(),
     };
   }
@@ -346,7 +353,7 @@
         if (layer.height !== Math.ceil(height * ratio)) layer.height = Math.ceil(height * ratio);
         layer.style.width = `${width}px`; layer.style.height = `${height}px`;
         await window.VectorMap.renderViewport(context, {
-          ...frame, paintRevision, owners, countries: window.CountryStore.displayColors(),
+          ...frame, paintRevision, owners: renderOwners(frame.colors.vassalDepth), countries: window.CountryStore.displayColors(),
           countryRoots: frame.level === 'countries' ? window.CountryStore.borderRoots() : undefined,
           groups: frame.level === 'countries' ? window.GroupStore.list() : undefined,
         }, isCurrent);
@@ -369,7 +376,29 @@
   updateTools();
   updateUndo();
   window.MapPainting = {
+    brush: currentBrush, targets, blocked, ready,
+    locked: () => [...locks],
+    setLocked: ids => { locks = new Set(ids); paintRevision++; window.dispatchEvent(new Event('project-edited')); },
+    rememberLabels: annotations => remember({ label: '调整标注', annotations }),
+    applyPlots: (ids, brush) => enqueue(() => paint(ids, brush)),
     ownerOf: id => owners[id] || null,
+    displayOwners: () => ({ ...renderOwners(MapAppearance.capture().vassalDepth) }),
+    revision: () => paintRevision,
+    applyAIDraft: ({ revision, countries, changes }) => enqueue(async () => {
+      await ready();
+      if (revision !== paintRevision) throw new Error('地图已更新，请根据当前地图重新生成草案。');
+      window.MapAppearance.validate(window.MapAppearance.capture(), countries);
+      const before = window.CountryStore.list();
+      if (changes.some(([id, owner]) => locks.has(owners[id]) || locks.has(owner))) throw new Error('草案涉及已锁定国家，请先解除锁定。');
+      const previousOwners = changes.map(([id]) => [id, owners[id] || null]);
+      const changedCountries = JSON.stringify(before) !== JSON.stringify(countries);
+      if (!changedCountries && !changes.length) return;
+      for (const [id, owner] of changes) owners[id] = owner;
+      remember({ label: 'AI 编辑地图', changes: previousOwners, countries: changedCountries ? before : undefined });
+      if (changedCountries) window.CountryStore.restore(countries);
+      else persist();
+      status.textContent = `已应用 AI 草案，更新 ${changes.length} 个地块`;
+    }),
     locationAtPoint: async point => {
       const pixel = getPixel(point); if (!pixel) return null;
       const metadata = await ready(), id = await locationAt(pixel, metadata);
@@ -385,13 +414,19 @@
         await new Promise(resolve => setTimeout(resolve, 20));
       }
     },
-    capture: () => ({ owners: { ...owners }, wastelandEnabled: allowWasteland, mode: mode === 'pick-country' ? 'pan' : mode, selectedCountry: window.CountryStore.selected() }),
+    capture: () => ({
+      ...(locks.size ? { locked: CountryStore.list().map(c => c.id).filter(id => locks.has(id)) } : {}),
+      owners: { ...owners }, wastelandEnabled: allowWasteland,
+      mode, selectedCountry: window.CountryStore.selected()
+    }),
     restore: async state => {
       await operationQueue;
       await ready();
       owners = { ...state.owners };
       allowWasteland = state.wastelandEnabled;
-      history.length = 0; historyChanges = 0;
+      history.length = future.length = 0; historyChanges = 0;
+      locks = new Set(state.locked || []);
+      window.dispatchEvent(new Event('editor-reset'));
       window.CountryStore.select(state.mode === 'paint' ? state.selectedCountry : null);
       mode = state.mode === 'erase' ? 'erase' : state.mode === 'paint' && window.CountryStore.selected() ? 'paint' : 'pan';
       updateTools(); updateUndo(); persist(); scheduleRender();

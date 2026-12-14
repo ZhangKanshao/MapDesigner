@@ -142,11 +142,13 @@ def read_vic3(game):
             states[key] = provinces
             state_names[key] = names.get(key, key)
             impassable.update(colors(fields.get('impassable', '')))
+            # Several hubs can share a province. Keep the highest-priority
+            # name (e.g. Paris rather than the mine on the same province).
             for hub in ('city', 'port', 'farm', 'mine', 'wood'):
                 name = names.get(f'HUB_NAME_{key}_{hub}')
                 color = scalar(state, hub)
                 if name and color:
-                    hubs[int(color[1:], 16)] = name
+                    hubs.setdefault(int(color[1:], 16), name)
     for path in sorted((common / 'strategic_regions').glob('*.txt')):
         for key, region in sections(clean(path)):
             members = set(dict(sections(region))['states'].split()) & states.keys()

@@ -83,7 +83,7 @@ body :is(button,input,textarea,select,h1,h2,h3){font-family:inherit}
 .map-opacity-control input{width:170px;min-width:0;accent-color:#42667f}
 .map-opacity-control output{font-size:12px;font-variant-numeric:tabular-nums;min-width:38px;text-align:right}
 #country-label-status{font-size:12px;line-height:1.7;color:#8b7351}
-[data-theme="dark"] :is(.map-color-row select,#country-suzerain){background:#2b3949;color:#d8e1ec;border-color:#4a5b6c}
+[data-theme="dark"] :is(.map-color-row select,#country-suzerain,#country-relation,#group-leader){background:#2b3949;color:#d8e1ec;border-color:#4a5b6c}
 
 /* Home menu: one compact row per action, centered in the available workspace. */
 .topbar{background:rgb(255 255 255 / 75%)}

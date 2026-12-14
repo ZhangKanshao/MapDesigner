@@ -48,7 +48,18 @@ async function listSnapshots() {
   const entries = await fs.readdir(directory, { withFileTypes: true });
   const files = await Promise.all(entries.filter(entry => entry.isFile() && /\.(mapdesign|json)$/i.test(entry.name)).map(async entry => {
     const stat = await fs.stat(path.join(directory, entry.name));
-    return { name: entry.name, modifiedAt: stat.mtime.toISOString(), size: stat.size };
+    let thumbnail;
+    if (stat.size <= 16 * 1024 * 1024) {
+      try {
+        const handle = await fs.open(path.join(directory, entry.name), 'r');
+        try {
+          const tail = Buffer.alloc(Math.min(stat.size, 128 * 1024));
+          await handle.read(tail, 0, tail.length, stat.size - tail.length);
+          thumbnail = /"thumbnail"\s*:\s*"(data:image\/png;base64,[a-zA-Z0-9+/=]+)"\s*}\s*$/.exec(tail.toString())?.[1];
+        } finally { await handle.close(); }
+      } catch { /* Older snapshots use a text-only row. */ }
+    }
+    return { name: entry.name, thumbnail, modifiedAt: stat.mtime.toISOString(), size: stat.size };
   }));
   files.sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt) || a.name.localeCompare(b.name));
   return { directory, files };
@@ -71,14 +82,14 @@ async function importSnapshot(request) {
   }
   throw new Error('同名快照过多，请重命名后导入。');
 }
-async function deleteSnapshot(name) {
+async function deleteSnapshot(name, remove = fs.unlink) {
   if (typeof name !== 'string' || path.basename(name) !== name || !/\.(mapdesign|json)$/i.test(name)) throw new Error('快照文件名无效。');
   const directory=await fs.realpath(defaults().snapshot),target=path.join(directory,name);
   const stat=await fs.lstat(target);
   if(!stat.isFile()||stat.isSymbolicLink())throw new Error('只能删除默认文件夹中的快照文件。');
   const resolved=await fs.realpath(target);
   if(path.dirname(resolved).toLowerCase()!==directory.toLowerCase())throw new Error('只能删除默认文件夹中的快照。');
-  await fs.unlink(target);return{deleted:true,name};
+  await remove(target);return{deleted:true,name};
 }
 async function renameSnapshot({name,newName}={}) {
   if(typeof name!=='string'||path.basename(name)!==name||! /\.(mapdesign|json)$/i.test(name))throw new Error('快照文件名无效。');

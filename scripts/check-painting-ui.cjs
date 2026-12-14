@@ -107,7 +107,7 @@ const samples = require('../assets/maps/eu5/lookup/paint-report.json').samples;
         assert.equal(Object.keys(await owners()).length, 0);
         await page.locator('.country-brush').first().click();
       }
-      // Wasteland is opt-in; switching off permanently removes only wasteland ownership.
+      // Wasteland is opt-in; switching off leaves ownership intact until cleared.
       await page.locator('#admin-level').selectOption('location');
       await page.waitForFunction(() => !mapLoading && loadedAdminLevel === 'location');
       await clickSample(samples.stockholm);
@@ -120,6 +120,11 @@ const samples = require('../assets/maps/eu5/lookup/paint-report.json').samples;
       const paintedWaste = await screenPixel(wastePoint);
       assert.ok(paintedWaste.every((channel, i) => Math.abs(channel - [180, 70, 90][i]) < 4));
       await page.locator('#toggle-wasteland').click(); await settle();
+      assert.equal((await owners())[samples.skanderna.id], countries[0].id);
+      await page.locator('#edit-options').click();
+      page.once('dialog', dialog => dialog.accept());
+      await page.locator('#clear-waste').click(); await settle();
+      await page.locator('#close-panel').click();
       assert.equal((await owners())[samples.skanderna.id], undefined);
       assert.equal((await owners())[samples.stockholm.id], countries[0].id);
       wastePoint = await center(samples.skanderna);

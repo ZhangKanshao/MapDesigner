@@ -59,17 +59,26 @@ async function check(page, environment, electron) {
     assert.equal(await page.locator('#save-directory').inputValue(), snapshotDirectory);
   }
   await page.screenshot({ path: path.join(root, 'output/save-dialog.png') });
+  // A manually entered collision still requires confirmation before any write.
+  const snapshotPath = path.join(snapshotDirectory, 'snapshot-test.mapdesign');
+  await fs.mkdir(snapshotDirectory, {recursive:true});
+  await fs.writeFile(snapshotPath, 'existing snapshot');
+  await page.locator('#confirm-save').click();
+  await page.waitForFunction(() => document.querySelector('#confirm-save').textContent === '覆盖保存');
+  assert.equal(await fs.readFile(snapshotPath, 'utf8'), 'existing snapshot');
   await page.locator('#confirm-save').click();
   await page.waitForFunction(() => document.querySelector('#save-status').textContent.startsWith('已保存：'));
-  const snapshotPath = path.join(snapshotDirectory, 'snapshot-test.mapdesign');
   const saved = JSON.parse(await fs.readFile(snapshotPath, 'utf8'));
   assert.deepEqual(saved.countries, original.countries);
   assert.deepEqual(saved.painting.owners, original.painting.owners);
   assert.equal(saved.view.adminLevel, 'area');
   assert.ok(!Object.hasOwn(saved.view, 'paintLevel') && !Object.hasOwn(saved.view, 'namesEnabled'));
   const initialText = await fs.readFile(snapshotPath, 'utf8');
-  await page.locator('#confirm-save').click();
-  await page.waitForFunction(() => document.querySelector('#confirm-save').textContent === '覆盖保存');
+  assert.ok(await page.isChecked('#overwrite-original'));
+  await page.uncheck('#overwrite-original');
+  assert.notEqual(await page.inputValue('#save-name'), 'snapshot-test');
+  await page.check('#overwrite-original');
+  assert.equal(await page.inputValue('#save-name'), 'snapshot-test');
   assert.equal(await fs.readFile(snapshotPath, 'utf8'), initialText);
   await page.locator('#confirm-save').click();
   await page.waitForFunction(() => document.querySelector('#save-status').textContent.startsWith('已保存：'));

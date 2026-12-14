@@ -56,7 +56,7 @@ http.createServer(async (request, response) => {
   }
   const file = path.resolve(root, '.' + (pathname === '/' ? '/index.html' : pathname));
   const relative = path.relative(root, file);
-  const allowed = relative === 'index.html' || relative.startsWith('src' + path.sep) || relative.startsWith('output' + path.sep + 'maps' + path.sep) || ['eu5', 'ck3', 'hoi4', 'vic3', 'styles'].some(folder => relative.startsWith(path.join('assets', 'maps', folder) + path.sep));
+  const allowed = relative === 'index.html' || relative.startsWith('src' + path.sep) || relative.startsWith('output' + path.sep + 'maps' + path.sep) || ['eu5', 'ck3', 'hoi4', 'vic3', 'styles', 'scenarios'].some(folder => relative.startsWith(path.join('assets', 'maps', folder) + path.sep));
   if (!allowed || relative.startsWith('..')) { response.writeHead(403).end(); return; }
   fs.stat(file, (error, stat) => {
     if (error || !stat.isFile()) { response.writeHead(404).end(); return; }

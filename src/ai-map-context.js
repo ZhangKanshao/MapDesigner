@@ -7,15 +7,19 @@
     const { meta, paintMeta } = window.MapDesignerData;
     const levels = window.MapTemplate.levels;
     const groupsByLevel = meta.parentOrder.map(level => meta.groups[level].map(group => group && ({
-      key: group[0], name: group[1], level: levels[level], plots: []
+      key: group[0], name: group[1], level: levels[level], levelKey: level, plots: []
     })));
     const plots = [];
     meta.locations.forEach((location, id) => {
       const kind = paintMeta.kinds[id];
       if (!location || (kind !== 0 && kind !== 2)) return;
       const parents = groupsByLevel.map((groups, depth) => groups[location[2]?.[depth]]).filter(Boolean);
-      plots[id] = { id, key: location[0], name: location[1], kind, district: parents.at(-1)?.name };
-      if (kind === 0) for (const group of parents) group.plots.push(id);
+      const parentNames = parents.map(group => group.name);
+      plots[id] = { id, key: location[0], name: location[1], kind, district: parents.at(-1)?.name, parentNames };
+      if (kind === 0) for (const [index, group] of parents.entries()) {
+        group.plots.push(id);
+        group.parentNames ??= parentNames.slice(0, index);
+      }
     });
     geography = { plots, groups: groupsByLevel.flat().filter(group => group?.plots.length) };
     return geography;
@@ -72,12 +76,14 @@
       return true;
     }
 
+    const locked = new Set(MapPainting.locked());
     const included = new Map();
     for (const { country, relevance: score } of priority) {
       const capitalId = country.capital?.locationId;
       const entry = {
         编号: ids.get(country.id), 名称: country.name || '未命名国家', 类型: country.countryType || undefined,
-        宗主编号: ids.get(country.suzerainId),
+        宗主编号: ids.get(country.suzerainId), 关系类型: country.tributary ? '朝贡' : undefined,
+        领土已锁定: locked.has(country.id) || undefined,
         首都: plots[capitalId] && owners[capitalId] === country.id ? [capitalId, plots[capitalId].name] : undefined,
         显示色: displayColors.get(country.id), 地块总数: byId.get(country.id).length
       };
@@ -150,5 +156,5 @@
     return JSON.stringify(context);
   }
 
-  window.AIMapContext = { build };
+  window.AIMapContext = { build, readGeography };
 })();

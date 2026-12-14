@@ -16,7 +16,14 @@
     if(value.enclaveNaming!==undefined && typeof value.enclaveNaming!=='boolean') throw new Error('飞地命名设置无效。');
     const groupOpacity = value.groupOpacity === undefined ? defaults.groupOpacity : value.groupOpacity;
     if (!Number.isInteger(groupOpacity) || groupOpacity < 0 || groupOpacity > 100) throw new Error('集团名称不透明度无效。');
-    return {enabled:value.enabled,font:value.font,color:value.color.toLowerCase(),opacity:value.opacity,groupOpacity,enclaveNaming:value.enclaveNaming??defaults.enclaveNaming};
+    const annotations = value.annotations ?? {};
+    if (typeof annotations !== 'object' || Array.isArray(annotations) || Object.keys(annotations).length > 20000) throw Error('标注数量无效。');
+    for (const [key, item] of Object.entries(annotations)) {
+      if (!/^[cg]:/.test(key) || key.length>500 || !item || ![item.x,item.y,item.size,item.angle,item.spacing,item.wrap].every(Number.isFinite) ||
+          Math.abs(item.x)>65536 || Math.abs(item.y)>65536 || item.size<1 || item.size>4096 || Math.abs(item.angle)>180 || item.spacing<-.2 ||
+          item.spacing>3 || !Number.isInteger(item.wrap) || item.wrap<0 || item.wrap>100 || typeof item.hidden!=='boolean') throw Error('手动标注无效。');
+    }
+    return {...(Object.keys(annotations).length ? {annotations} : {}),enabled:value.enabled,font:value.font,color:value.color.toLowerCase(),opacity:value.opacity,groupOpacity,enclaveNaming:value.enclaveNaming??defaults.enclaveNaming};
   }
   try{const saved=localStorage.getItem(storageKey);if(saved)state=validate(JSON.parse(saved));}catch{}
   for(const option of document.getElementById('settings-font').options)fontInput.append(option.cloneNode(true));
@@ -34,7 +41,8 @@
   groupOpacityInput.addEventListener('input',()=>{groupOpacityValue.value=`${groupOpacityInput.value}%`;});
   function restore(value=defaults) {
     const previous=state,next=validate(value);
-    if(Object.keys(next).every(key=>next[key]===previous[key]))return;
+    if(Object.keys(next).every(key=>next[key]===previous[key]) && previous.annotations===next.annotations)return;
+    window.dispatchEvent(new Event('project-edited'));
     state=next;toggle.setAttribute('aria-checked',String(!state.enabled));
     try{localStorage.setItem(storageKey,JSON.stringify(state));}catch{}
     if(next.enabled!==previous.enabled || next.font!==previous.font || next.enclaveNaming!==previous.enclaveNaming ||
@@ -163,7 +171,7 @@
     }
     return enclaveGeography;
   }
-  function accept(rev,labels){if(rev!==revision)return;placements=labels;failure=null;markBusy(false);status.textContent='';scheduleDraw();}
+  function accept(rev,labels){if(rev!==revision)return;placements=labels;window.dispatchEvent(new Event('labels-ready'));failure=null;markBusy(false);status.textContent='';scheduleDraw();}
   function fail(rev,error){if(rev!==revision)return;failure=error;markBusy(false);status.textContent=`国家名称排版失败：${error.message}`;clear();}
   async function fallback(job){try{accept(job.revision,await CountryLabelLayout.compute(job.geometry,job.request,()=>job.revision!==revision));}catch(error){fail(job.revision,error);}}
   function getWorker(data){
@@ -179,8 +187,8 @@
   async function rebuild(rev){
     try{
       await window.MapPainting.whenIdle();if(rev!==revision)return;
-      const countries=window.CountryStore.list().filter(country=>country.name.trim());
-      const owners=window.MapPainting.capture().owners;
+      const countries=window.CountryStore.displayList().filter(country=>country.name.trim());
+      const owners=window.MapPainting.displayOwners();
       const owned=new Set(Object.values(owners));
       const named=state.opacity ? countries.filter(country=>owned.has(country.id)) : [];
       const groups=state.groupOpacity ? window.GroupStore.list().filter(group=>group.memberIds.some(id=>owned.has(id))) : [];
@@ -221,6 +229,7 @@
         ink.save();ink.setTransform(ratio,0,0,ratio,0,0);ink.translate(cx,cy);ink.rotate(angle);
         ink.beginPath();ink.rect(-width/2,-height/2,width,height);ink.clip();
         ink.font=`600 ${size}px ${fonts[settings.font]}`;ink.textAlign='center';ink.textBaseline='alphabetic';ink.lineJoin='round';ink.miterLimit=2;
+        if (label.spacing) ink.letterSpacing = (label.spacing*size)+'px';
         ink.strokeStyle=label.group?'#ffffff':halo;ink.fillStyle=label.group?label.color:settings.color;ink.lineWidth=Math.max(.75,size*.05);
         lines.forEach((line,index)=>{const at=(baseline+index*advance)*size;ink.strokeText(line,0,at);ink.fillText(line,0,at);});ink.restore();
       };
@@ -239,17 +248,20 @@
     layer.style.width=`${width}px`;layer.style.height=`${height}px`;ctx.setTransform(1,0,0,1,0,0);clear();
     if(busy||!width||!height||!image.naturalWidth)return;
     const bounds=image.getBoundingClientRect(),viewport=view.getBoundingClientRect();
-    layer.dataset.labelCount=String(renderLabels(ctx,buffer,{width,height,ratio,scale:bounds.width/window.MapTemplate.width,offsetX:bounds.left-viewport.left,offsetY:bounds.top-viewport.top},state,placements));
+    layer.dataset.labelCount=String(renderLabels(ctx,buffer,{width,height,ratio,scale:bounds.width/window.MapTemplate.width,offsetX:bounds.left-viewport.left,offsetY:bounds.top-viewport.top},state,window.MapLabelEditor.resolve(placements)));
   }
   function createRenderer(){
-    const scratch=document.createElement('canvas'),settings={...state},labels=placements;
+    const scratch=document.createElement('canvas'),settings={...state},labels=window.MapLabelEditor.resolve(placements);
     return{draw:(target,view)=>renderLabels(target,scratch,view,settings,labels),dispose:()=>{scratch.width=scratch.height=1;}};
   }
-  for(const name of ['territories-changed','countries-changed','group-labels-changed'])window.addEventListener(name,invalidate);
+  for(const name of ['territories-changed','countries-changed','group-labels-changed','vassal-depth-changed'])window.addEventListener(name,invalidate);
   for(const name of ['map-view-change','hashchange'])window.addEventListener(name,scheduleDraw);
   document.getElementById('map-viewport').addEventListener('scroll',scheduleDraw);
   document.getElementById('basemap').addEventListener('load',scheduleDraw);
   window.CountryLabels={capture:()=>({...state}),defaults:()=>({...defaults}),validate,restore,fillSettings,readSettings,layoutsForName,createRenderer,
+    overrides:()=>structuredClone(state.annotations || {}),
+    setOverrides:annotations=>restore({...state,annotations}),
+    redraw:scheduleDraw,
     placements:()=>placements.map(label=>({...label,glyphs:label.glyphs?.map(glyph=>({...glyph})),layout:{...label.layout,lines:[...label.layout.lines]}})),
     waitForRender:async()=>{
       const start=performance.now();

@@ -7,6 +7,11 @@
   const status = document.getElementById('save-status');
   const input = document.getElementById('snapshot-input');
   const levels = Object.keys(window.MapTemplate.levels);
+  const share = document.getElementById('share-copy');
+  const overwrite = document.getElementById('overwrite-original');
+  const overwriteLabel = document.getElementById('overwrite-label');
+  let pngSource = null;
+  let beforeShare;
   let type = 'snapshot';
   let fields = {};
   let overwriteTarget = null;
@@ -16,19 +21,67 @@
   const isPreview = ['http:', 'https:'].includes(location.protocol);
   const sourceKey=`mapdesigner.${window.MapTemplate.key}.snapshot-source`;
   let snapshotSource=null;
-  let snapshotTitle = '';
+  let snapshotTitle = '', scenarioTitle = '';
   try{const saved=JSON.parse(localStorage.getItem(sourceKey));if(saved&&typeof saved.filename==='string'&&/\.(mapdesign|json)$/i.test(saved.filename)&&typeof saved.directory==='string')snapshotSource=saved;}catch{}
   const sourceHint=document.createElement('p');sourceHint.id='save-overwrite-hint';sourceHint.className='settings-help';sourceHint.hidden=true;document.getElementById('save-type-description').after(sourceHint);
   const normalizePath=value=>value.replace(/\\/g,'/').replace(/\/+$/,'').toLowerCase();
   function setSnapshotSource(source){
-    snapshotSource=source?{filename:source.filename,directory:source.directory}:null;
+    snapshotSource=source?{filename:source.filename,directory:source.directory,directoryHandle:source.directoryHandle}:null;
     if(source?.directoryHandle)fileDirectoryHandles.snapshot=source.directoryHandle;
-    try{if(snapshotSource)localStorage.setItem(sourceKey,JSON.stringify(snapshotSource));else localStorage.removeItem(sourceKey);}catch{}
+    try{if(snapshotSource)localStorage.setItem(sourceKey,JSON.stringify(snapshotSource,['filename','directory']));else localStorage.removeItem(sourceKey);}catch{}
   }
   function snapshotExtension(){return snapshotSource?.filename.match(/\.(mapdesign|json)$/i)?.[0].toLowerCase()||'.mapdesign';}
   function saveFilename(name){const extension=type==='snapshot'?snapshotExtension():'.png';return name.toLowerCase().endsWith(extension)?name:name+extension;}
-  function targetsSource(){return type==='snapshot'&&snapshotSource&&saveFilename(nameInput.value.trim()).toLowerCase()===snapshotSource.filename.toLowerCase()&&normalizePath(directoryInput.value.trim())===normalizePath(snapshotSource.directory);}
-  function updateSourceHint(){sourceHint.hidden=type!=='snapshot'||!snapshotSource;sourceHint.textContent=targetsSource()?'将覆盖原 Snapshot；修改文件名可另存为新的 Snapshot。':'将另存为新的 Snapshot。';}
+  function sourceForType() {
+    return type === 'snapshot' ? snapshotSource : pngSource;
+  }
+  function targetsSource() {
+    const source = sourceForType();
+    return source && saveFilename(nameInput.value.trim()).toLowerCase() === source.filename.toLowerCase()
+      && normalizePath(directoryInput.value.trim()) === normalizePath(source.directory);
+  }
+  function updateSourceHint() {
+    const source = sourceForType(), label = type === 'snapshot' ? 'Snapshot' : 'PNG';
+    const sharing = type === 'snapshot' && share.checked;
+    overwriteLabel.textContent = '覆盖原 ' + label;
+    overwrite.disabled = working || !source || sharing;
+    overwrite.parentElement.title = !source ? '当前地图尚无可覆盖的 ' + label : sharing ? '分享副本需另存' : '';
+    if (!targetsSource() || sharing) overwrite.checked = false;
+    sourceHint.hidden = !source || sharing;
+    sourceHint.textContent = overwrite.checked ? '将覆盖原 ' + label + '，修改名称或文件夹可另存。'
+      : '将另存为新的 ' + label + '。';
+  }
+  function currentFields() {
+    return {name:nameInput.value, directory:directoryInput.value, overwrite:overwrite.checked, handle:fileDirectoryHandles[type]};
+  }
+  function applyFields(field) {
+    nameInput.value = field.name;
+    directoryInput.value = field.directory;
+    overwrite.checked = Boolean(field.overwrite);
+    fileDirectoryHandles[type] = field.handle;
+    overwriteTarget = null;
+    status.hidden = true;
+    confirm.textContent = type === 'snapshot' ? '保存 snapshot' : '保存 PNG';
+    updateSourceHint();
+  }
+  function originalFields(source) {
+    return {name:source.filename.replace(/\.(mapdesign|json|png)$/i,''), directory:source.directory,
+      overwrite:true, handle:source.directoryHandle};
+  }
+  overwrite.onchange = () => {
+    if (overwrite.checked) {
+      if (!targetsSource()) fields[type].alternate = {...currentFields(),overwrite:false};
+      applyFields(originalFields(sourceForType()));
+    } else {
+      applyFields(fields[type].alternate || {...currentFields(), name:nameInput.value.replace(/\.(mapdesign|json|png)$/i,'') + '_副本'});
+    }
+  };
+  share.onchange = () => {
+    if (share.checked) {
+      beforeShare = currentFields();
+      applyFields({...beforeShare, overwrite:false, name:beforeShare.name.replace(/\.(mapdesign|json)$/i,'') + '_分享'});
+    } else applyFields(beforeShare);
+  };
 
   function localDefaultDirectories() {
     const configured = window.AppSettings?.get().files;
@@ -57,20 +110,19 @@
     const parts = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(new Date());
     return parts.replace(/[-:]/g, '').replace(' ', '_');
   }
-  function rememberFields() { fields[type] = { name: nameInput.value, directory: directoryInput.value }; }
+  function rememberFields() { Object.assign(fields[type], currentFields()); }
   function setType(next, remember = true) {
     if (remember && fields[type]) rememberFields();
     type = next;
-    nameInput.value = fields[type].name; directoryInput.value = fields[type].directory;
+    document.getElementById('share-row').hidden = type !== 'snapshot';
+    applyFields(fields[type]);
     document.getElementById('save-extension').textContent = type === 'snapshot' ? snapshotExtension() : '.png';
-    document.getElementById('save-type-description').textContent = type === 'snapshot' ? '保存国家、领土和视图设置，下次可加载并继续编辑。' : `保存整张地图（${window.MapTemplate.width} × ${window.MapTemplate.height}），保留着色、边界、国名和首都等显示设置。`;
-    confirm.textContent = type === 'snapshot' ? '保存 snapshot' : '保存 PNG';
-    overwriteTarget = null; status.hidden = true;
-    updateSourceHint();
+    document.getElementById('save-type-description').textContent = type === 'snapshot' ? '普通快照包含国家、领土、视图设置和 AI 对话历史。' : `保存整张地图（${window.MapTemplate.width} × ${window.MapTemplate.height}），保留着色、边界、国名和首都等显示设置。`;
   }
   function setWorking(value) {
     working = value;
     for (const element of form.querySelectorAll('button,input')) element.disabled = value;
+    updateSourceHint();
   }
   async function waitForMap() {
     await window.MapPainting.whenIdle();
@@ -85,8 +137,11 @@
   }
   async function captureProject(name = '') {
     await waitForMap();
+    return snapshot(name);
+  }
+  function snapshot(name, view = window.MapView.capture()) {
     return { format: 'MapDesignerSnapshot', formatVersion: 1, name, createdAt: new Date().toISOString(),
-      map: { ...window.EU5ProjectMeta }, mapAppearance: window.MapAppearance.capture(), countryLabels: window.CountryLabels.capture(), countries: window.CountryStore.list(), groups: window.GroupStore.list(), painting: window.MapPainting.capture(), view: window.MapView.capture(), aiChat: window.AIChat.capture(), aiPromptId: window.AIPrompts.capture() };
+      map: { ...window.EU5ProjectMeta }, mapAppearance: window.MapAppearance.capture(), countryLabels: window.CountryLabels.capture(), countries: window.CountryStore.list(), groups: window.GroupStore.list(), painting: window.MapPainting.capture(), view, aiChat: window.AIChat.capture(), aiPromptId: window.AIPrompts.capture() };
   }
   function base64(bytes) {
     let binary = '';
@@ -99,7 +154,7 @@
     const stripHeight=512;strip.width=data.width;strip.height=stripHeight;
     const ctx=strip.getContext('2d',{willReadFrequently:true}),tileCtx=tile.getContext('2d',{willReadFrequently:true});
     if(!ctx||!tileCtx)throw new Error('无法创建整图导出画布。');
-    const painting=window.MapPainting.capture(),countries=window.CountryStore.displayColors();
+    const owners=window.MapPainting.displayOwners(),countries=window.CountryStore.displayColors();
     const colors=window.MapAppearance.capture(),view=window.MapView.capture(),capitals=window.CountryCapitals.markers();
     const level = view.boundaryDisplay === 'countries' ? 'countries' : view.boundariesHidden ? 'none' : view.adminLevel;
     const countryRoots = level === 'countries' ? window.CountryStore.borderRoots() : undefined;
@@ -112,7 +167,7 @@
         for(let x=0;x<data.width;x+=size){
           const w=Math.min(size,data.width-x);tile.width=w+pad*2;tile.height=h+pad*2;
           const frame={width:tile.width,height:tile.height,ratio:1,scale:1,offsetX:pad-x,offsetY:pad-y};
-          await window.VectorMap.render(tileCtx,{...frame,owners:painting.owners,countries,countryRoots,groups,colors,level});
+          await window.VectorMap.render(tileCtx,{...frame,owners,countries,countryRoots,groups,colors,level});
           labels.draw(tileCtx,frame);
           window.CountryCapitals.renderTo(tileCtx,{...frame,capitals});
           ctx.drawImage(tile,pad,pad,w,h,x,0,w,h);
@@ -132,7 +187,13 @@
     const time = timestamp();
     const localDefaults = localDefaultDirectories();
     fields = { snapshot: { name: `snapshot_${time}`, directory: localDefaults.snapshot }, png: { name: `map_${time}`, directory: localDefaults.png } };
-    if(snapshotSource)fields.snapshot={name:snapshotSource.filename.replace(/\.(mapdesign|json)$/i,''),directory:snapshotSource.directory};
+    if (!snapshotSource && scenarioTitle) {
+      fields.snapshot.name = scenarioTitle + '_' + time;
+    }
+    fields.png.handle = fileDirectoryHandles.png;
+    fields.snapshot.handle = fileDirectoryHandles.snapshot;
+    if (snapshotSource) fields.snapshot = originalFields(snapshotSource);
+    share.checked = false;
     type = 'snapshot';
     document.querySelector('[name="save-type"][value="snapshot"]').checked = true;
     setType('snapshot', false); dialog.showModal(); setWorking(true);
@@ -148,7 +209,7 @@
   });
   for (const radio of form.querySelectorAll('[name="save-type"]')) radio.addEventListener('change', () => setType(radio.value));
   for (const field of [nameInput, directoryInput]) field.addEventListener('input', () => {
-    overwriteTarget = null; confirm.textContent = type === 'snapshot' ? '保存 snapshot' : '保存 PNG';
+    overwriteTarget = null; status.hidden = true; confirm.textContent = type === 'snapshot' ? '保存 snapshot' : '保存 PNG';
     updateSourceHint();
   });
   for (const id of ['close-save-dialog']) document.getElementById(id).addEventListener('click', () => { if (!working) dialog.close(); });
@@ -162,7 +223,10 @@
       else if (window.showDirectoryPicker) {
         fileDirectoryHandles[type] = await window.showDirectoryPicker({ mode: 'readwrite' }); chosen = fileDirectoryHandles[type].name;
       } else throw new Error('请在桌面版或本地预览服务中选择保存路径。');
-      if (chosen) { directoryInput.value = chosen; rememberFields(); overwriteTarget = null; updateSourceHint(); }
+      if (chosen) {
+        directoryInput.value = chosen;
+        directoryInput.dispatchEvent(new Event('input'));
+      }
     } catch (error) { if (error.name !== 'AbortError') showStatus(error.message, true); }
     finally { setWorking(false); }
   });
@@ -171,11 +235,33 @@
     if (working) return;
     const name = nameInput.value.trim(), directory = directoryInput.value.trim();
     if (!name || !directory) { showStatus('请填写名称和保存文件夹。', true); return; }
+    if (targetsSource() && !overwrite.checked) {
+      showStatus('请修改名称或勾选覆盖原文件。', true);
+      return;
+    }
     const target = JSON.stringify([type, name, directory]);
     setWorking(true); showStatus(type === 'snapshot' ? '正在保存快照…' : '正在生成 PNG…');
     try {
-      const request = { type, name, directory, overwrite: overwriteTarget === target || Boolean(targetsSource()), ...(type==='snapshot'?{extension:snapshotExtension()}:{}) };
-      if (type === 'snapshot') request.text = JSON.stringify(await captureProject(name), null, 2);
+      const request = { type, name, directory, overwrite: overwriteTarget === target || (overwrite.checked && Boolean(targetsSource())), ...(type==='snapshot'?{extension:snapshotExtension()}:{}) };
+      if (type === 'snapshot') {
+        const data = await captureProject(name);
+        if (share.checked) {
+          if (targetsSource()) throw Error('分享副本不能覆盖原快照，请改名。');
+          delete data.aiChat; delete data.aiPromptId;
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = 180; canvas.height = Math.round(180 * MapTemplate.height / MapTemplate.width);
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+        const colors = CountryStore.displayColors();
+        try {
+          const ids = Object.keys(data.painting.owners).map(Number);
+          ctx.scale(canvas.width/MapTemplate.width,canvas.height/MapTemplate.height);
+          if (ids.length) await VectorMap.overlay(ctx, ids, id => colors.get(data.painting.owners[id]));
+          data.thumbnail = canvas.toDataURL();
+        } catch { /* Saving never depends on the preview. */ }
+        request.text = JSON.stringify(data, null, 2);
+      }
       else request.base64 = await capturePNG();
       let result;
       if (bridge) result = await bridge.save(request);
@@ -196,7 +282,18 @@
       if (result.exists) { overwriteTarget = target; confirm.textContent = '覆盖保存'; showStatus(`同名文件已存在：${result.path}。再次点击“覆盖保存”可替换。`, true); }
       else {
         overwriteTarget = null;
-        if(type==='snapshot'){snapshotTitle=name;setSnapshotSource({filename:saveFilename(name),directory,directoryHandle:fileDirectoryHandles.snapshot});updateSourceHint();}
+        if (type === 'png' || !share.checked) {
+          const source = {filename:saveFilename(name), directory, directoryHandle:fileDirectoryHandles[type]};
+          if (type === 'png') pngSource = source;
+          else {
+            await Workspace.saved(name);
+            snapshotTitle = name;
+            setSnapshotSource(source);
+          }
+          delete fields[type].alternate;
+          overwrite.checked = true;
+          updateSourceHint();
+        }
         showStatus(`已保存：${result.path}`); confirm.textContent = type === 'snapshot' ? '保存 snapshot' : '保存 PNG';
       }
     } catch (error) { showStatus(error.message, true); }
@@ -207,7 +304,18 @@
     if (!data || data.format !== 'MapDesignerSnapshot' || data.formatVersion !== 1) throw new Error('不是支持的 MapDesigner snapshot。');
     const template=window.MapTemplates.forSnapshot(data.map),same=template.key===window.MapTemplate.key;
     const allowedLevels=Object.keys(template.levels);
-    const lookup=async filename=>{if(!same)return window.MapTemplates.readLookup(template,filename);await loadLookupScript(filename);return filename==='meta.js'?window.MapDesignerData.meta:filename==='paint-meta.js'?window.MapDesignerData.paintMeta:window.MapDesignerData.bands[Number(filename.match(/band-(\d+)/)[1])];};
+    // Cross-template validation may check hundreds of capitals in the same band.
+    const files = new Map();
+    async function lookup(filename) {
+      if (!same) {
+        if (!files.has(filename)) files.set(filename, window.MapTemplates.readLookup(template, filename));
+        return files.get(filename);
+      }
+      await loadLookupScript(filename);
+      if (filename === 'meta.js') return window.MapDesignerData.meta;
+      if (filename === 'paint-meta.js') return window.MapDesignerData.paintMeta;
+      return window.MapDesignerData.bands[Number(filename.match(/band-(\d+)/)[1])];
+    }
     if (!Array.isArray(data.countries) || data.countries.length > 10000) throw new Error('国家列表无效。');
     const groups = window.GroupStore.validate(data.groups === undefined ? [] : data.groups);
     const ids = new Set(), names = new Set(), colors = new Set();
@@ -229,11 +337,11 @@
       if (capital !== undefined && capital !== null && (!Number.isInteger(capital.locationId) || capital.locationId < 1 || !Number.isFinite(capital.x) || !Number.isFinite(capital.y) || capital.x < 0 || capital.x >= template.width || capital.y < 0 || capital.y >= template.height)) throw new Error('快照中的首都数据无效。');
       const suzerainId = country.suzerainId;
       if (suzerainId != null && (typeof suzerainId !== 'string' || suzerainId === country.id)) throw new Error('快照中的宗主关系无效。');
-      return { id: country.id, name, ...(countryType ? { countryType } : {}), description: country.description, color, ...(suzerainId == null ? {} : { suzerainId }), ...(capital === undefined ? {} : { capital: capital ? { locationId: capital.locationId, x: capital.x, y: capital.y } : null }) };
+      if (country.tributary !== undefined && (typeof country.tributary !== 'boolean' || (country.tributary && !suzerainId))) throw new Error('快照中的朝贡关系无效。');
+      return { id: country.id, name, ...(countryType ? { countryType } : {}), description: country.description, color, ...(suzerainId == null ? {} : { suzerainId }), ...(country.tributary ? { tributary: true } : {}), ...(capital === undefined ? {} : { capital: capital ? { locationId: capital.locationId, x: capital.x, y: capital.y } : null }) };
     });
     if (groups.some(group => group.memberIds.some(id => !ids.has(id)))) throw new Error('快照包含不存在的集团成员。');
-    const roots = new Set(countries.filter(country => country.suzerainId === undefined).map(country => country.id));
-    if (countries.some(country => country.suzerainId !== undefined && !roots.has(country.suzerainId))) throw new Error('快照中的宗主国不存在或也是附庸。');
+    window.CountryStore.hierarchy(countries);
     const view = data.view;
     // Preserve the click-to-paint scope when an older snapshot has two different levels.
     const level = view?.paintLevel ?? view?.adminLevel;
@@ -241,10 +349,11 @@
     if (!view || !allowedLevels.includes(level) || !Number.isInteger(view.zoom) || view.zoom < 100 || view.zoom > 2000 || view.zoom % 5 || typeof view.boundariesHidden !== 'boolean' || !view.center || ![view.center.x, view.center.y].every(value => Number.isFinite(value) && value >= 0 && value <= 1)) throw new Error('快照的视图设置无效。');
     const painting = data.painting;
     if (!painting || typeof painting.wastelandEnabled !== 'boolean' || !['paint', 'pan', 'erase'].includes(painting.mode) || !painting.owners || typeof painting.owners !== 'object' || Array.isArray(painting.owners) || (painting.selectedCountry !== null && !ids.has(painting.selectedCountry))) throw new Error('快照的领土设置无效。');
+    if (painting.locked !== undefined && (!Array.isArray(painting.locked) || painting.locked.some(id => !ids.has(id)))) throw Error('锁定国家无效。');
     const metadata=await lookup('meta.js'),kinds=(await lookup('paint-meta.js')).kinds;
     const owners = {};
     for (const [id, country] of Object.entries(painting.owners)) {
-      if (!/^[1-9]\d*$/.test(id) || !metadata.locations[id] || !ids.has(country) || kinds[id] === 1 || (kinds[id] === 2 && !painting.wastelandEnabled)) throw new Error('快照包含无效的地块归属。');
+      if (!/^[1-9]\d*$/.test(id) || !metadata.locations[id] || !ids.has(country) || kinds[id] === 1) throw new Error('快照包含无效的地块归属。');
       owners[id] = country;
     }
     for (const country of countries) if (country.capital) {
@@ -280,6 +389,10 @@
     if(target.key!==window.MapTemplate.key){await window.MapTemplates.navigate(target.key,{text,source});return;}
     await window.MapPainting.whenIdle();
     const backup = { mapAppearance: window.MapAppearance.capture(), countryLabels: window.CountryLabels.capture(), countries: window.CountryStore.list(), groups: window.GroupStore.list(), painting: window.MapPainting.capture(), view: image.naturalWidth && !document.getElementById('map').hidden ? window.MapView.capture() : null };
+    Workspace.loading(true);
+    const editor = document.getElementById('map');
+    editor.inert = true;
+    editor.setAttribute('aria-busy', 'true');
     const unlockChat = window.AIChat.lockProject();
     try { await applySnapshot(data); }
     catch (error) {
@@ -289,11 +402,24 @@
       window.GroupStore.restore(backup.groups);
       if (backup.view) await window.MapView.restore(backup.view);
       throw error;
-    } finally { unlockChat(); }
+    } finally {
+      editor.inert = false;
+      editor.removeAttribute('aria-busy');
+      unlockChat();
+      Workspace.loading(false);
+    }
     window.MapOverlay.clear();
     document.getElementById('paint-status').textContent = '快照已加载，可继续编辑';
+    if (source?.recoveryKey) document.getElementById('paint-status').textContent = '恢复稿已加载，保存快照时可指定新文件名。';
     snapshotTitle = typeof parsed.name === 'string' ? parsed.name.trim().slice(0, 160) : '';
-    setSnapshotSource(source);
+    const scenario = window.MapScenarios?.opened(source ? null : parsed.scenarioKey);
+    scenarioTitle = scenario ? MapTemplate.name + ' ' + snapshotTitle : '';
+    if (scenario) {
+      document.getElementById('paint-status').textContent = '历史剧本已载入，可编辑并另存为快照';
+    }
+    pngSource = null;
+    setSnapshotSource(source?.recoveryKey ? null : source);
+    Workspace.opened(source?.filename?.replace(/\.(mapdesign|json)$/i, '') || snapshotTitle, source?.recoveryKey);
   }
   function openError(error) {
     document.getElementById('project-open-status').textContent = `加载失败：${error.message}`;
@@ -327,6 +453,19 @@
     fileDirectoryHandles.snapshot = libraryDirectory;
     return libraryDirectory;
   }
+  const query = document.getElementById('library-query'), sort = document.getElementById('library-sort');
+  function filterLibrary() {
+    const rows = Array.from(library.children);
+    rows.sort((a,b) => sort.value === 'name' ? a.dataset.name.localeCompare(b.dataset.name, 'zh-CN') :
+      sort.value === 'date' ? b.dataset.date.localeCompare(a.dataset.date) : Number(b.dataset.size)-Number(a.dataset.size));
+    for (const row of rows) {
+      row.hidden = !row.dataset.name.toLowerCase().includes(query.value.trim().toLowerCase());
+      if (row.hidden && row.dataset.name === selectedSnapshot) selectedSnapshot = null;
+      library.append(row);
+    }
+    updateLibraryControls();
+  }
+  query.oninput = sort.onchange = filterLibrary;
   async function refreshLibrary() {
     if (libraryBusy) return;
     libraryBusy = true;selectedSnapshot=null; library.replaceChildren();updateLibraryControls(); libraryStatus.textContent = '正在读取快照…';
@@ -383,14 +522,25 @@
                 }
                 result={name:filename};
               }
-              if(snapshotSource?.filename===file.name&&normalizePath(snapshotSource.directory)===normalizePath(folderLabel.textContent))setSnapshotSource({...snapshotSource,filename:result.name});
+              if(snapshotSource?.filename===file.name&&normalizePath(snapshotSource.directory)===normalizePath(folderLabel.textContent)){
+                setSnapshotSource({...snapshotSource,filename:result.name});
+                Workspace.renamed(result.name.replace(/\.(mapdesign|json)$/i,''));
+              }
               libraryBusy=false;await refreshLibrary();selectedSnapshot=result.name;updateLibraryControls();libraryStatus.textContent=`已重命名：${result.name}`;
             }catch(error){libraryStatus.textContent=`重命名失败：${error.message}`;}
             finally{libraryBusy=false;input.disabled=false;updateLibraryControls();}
           });
         });
+        Object.assign(row.dataset, { name:file.name, date:file.modifiedAt, size:file.size });
+        if (file.thumbnail) {
+          const preview = document.createElement('img');
+          preview.src = file.thumbnail; preview.alt = '';
+          preview.className = 'snapshot-thumb'; preview.onclick = () => button.click();
+          row.append(preview);
+        }
         row.append(button,rename);library.append(row);
       }
+      filterLibrary();
     } catch (error) { libraryStatus.textContent = `读取失败：${error.message}`; }
     finally { libraryBusy = false; updateLibraryControls(); }
   }
@@ -400,7 +550,7 @@
     try {
       await window.AppSettings.ready;
       if (!bridge && !isPreview) await authorizeLibraryDirectory();
-      folderLabel.textContent = ''; loadDialog.showModal(); await refreshLibrary();
+      query.value = ''; folderLabel.textContent = ''; loadDialog.showModal(); await refreshLibrary();
     } catch (error) { if (error.name !== 'AbortError') openError(error); }
     finally { setHomeBusy(false); }
   });
@@ -421,11 +571,18 @@
   });
   deleteSelected.addEventListener('click',async()=>{
     if(libraryBusy||!selectedSnapshot)return;
+    const warning = document.getElementById('delete-project');
+    warning.querySelector('p').textContent = (bridge ? '移到回收站' : '永久删除') + '「' + selectedSnapshot + '」？';
+    warning.returnValue = 'cancel';
+    warning.showModal();
+    await new Promise(resolve => warning.addEventListener('close',resolve,{ once:true }));
+    if (warning.returnValue !== 'delete') return;
     const name=selectedSnapshot;libraryBusy=true;updateLibraryControls();libraryStatus.textContent='正在删除快照…';
     try{
       if(bridge)await bridge.deleteSnapshot(name);
       else if(isPreview)await api('snapshot-delete',{name});
       else await libraryDirectory.removeEntry(name);
+      if (snapshotSource?.filename === name && normalizePath(snapshotSource.directory) === normalizePath(folderLabel.textContent)) setSnapshotSource(null);
       libraryBusy=false;await refreshLibrary();
       libraryStatus.textContent=library.children.length?`已删除：${name}`:`已删除：${name}。默认文件夹中已没有 snapshot。`;
     }catch(error){libraryStatus.textContent=`删除失败：${error.message}`;}
@@ -496,7 +653,7 @@
       }
     }
   });
-  window.MapProject = { capture: captureProject, openText, validateSnapshot, capturePNG, createBlank,
+  window.MapProject = { snapshot, capture: captureProject, openText, validateSnapshot, capturePNG, createBlank,
     contextTitles: () => [snapshotSource?.filename.replace(/\.(mapdesign|json)$/i, ''), snapshotTitle] };
 
   const unlockStartupChat = window.AIChat.lockProject();

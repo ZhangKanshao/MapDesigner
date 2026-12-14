@@ -22,7 +22,11 @@
   if(params.has('new')){const url=new URL(location.href);url.searchParams.delete('new');history.replaceState(null,'',url);}
   function forSnapshot(map){
     const found=Object.values(catalog).find(t=>t.project.id===map?.id&&(t.project.scenario||null)===(map?.scenario||null));
-    if(!found||found.project.sourceFingerprint!==map?.sourceFingerprint)throw new Error('快照的地图或法理日期版本不匹配。');
+    // V3 hub label correction only. IDs, boundaries and hit testing are identical.
+    const previousVic3 = found?.key === 'vic3' &&
+      found.project.sourceFingerprint === '36355304f5c7df532af59d7bae0197eec85f0c011b6bc7302e68083a7b10f3e2' &&
+      map.sourceFingerprint === 'a2013e723fb64738c25824012348f221d06f06eadbc3551cd26638f4a20095ff';
+    if(!found||(!previousVic3 && found.project.sourceFingerprint!==map?.sourceFingerprint))throw new Error('快照的地图或法理日期版本不匹配。');
     return found;
   }
   function handoff(mode,operation){return new Promise((resolve,reject)=>{const opening=indexedDB.open('mapdesigner-map-handoff',1);opening.onupgradeneeded=()=>opening.result.createObjectStore('pending');opening.onerror=()=>reject(opening.error);opening.onsuccess=()=>{const db=opening.result,tx=db.transaction('pending',mode),request=operation(tx.objectStore('pending'));let result;request.onsuccess=()=>{result=request.result;};tx.oncomplete=()=>{db.close();resolve(result);};tx.onerror=()=>{db.close();reject(tx.error);};};});}
@@ -48,7 +52,6 @@
     ...Object.entries(active.levels).map(([key,label])=>new Option(label,key))
   );
   const legend=document.getElementById('location-legend');legend.lastChild.textContent=`${active.levels[active.baseLevel]}分界`;
-  document.querySelector('#map .map-toolbar strong').textContent=active.name;
-  document.querySelector('#map .map-toolbar .subtle').textContent=active.game==='ck3'?`${active.project.scenario.split('.')[0]} 年法理`:'地图编辑';
+  document.querySelector('#map .map-toolbar strong').textContent=active.label;
   document.getElementById('basemap').alt=`${active.name} 底图`;
 })();

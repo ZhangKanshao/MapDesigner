@@ -1,6 +1,6 @@
 (function (scope) {
   const value = {
-    shortcuts: { undo: 'Ctrl+KeyZ', save: 'Ctrl+KeyS', erase: 'KeyE', boundaries: 'KeyB', country: 'KeyC', zoomIn: 'Equal', zoomOut: 'Minus', scrollUp: 'ArrowUp', scrollDown: 'ArrowDown', scrollLeft: 'ArrowLeft', scrollRight: 'ArrowRight' },
+    shortcuts: { redo: 'Ctrl+KeyY', find: 'Ctrl+KeyF', undo: 'Ctrl+KeyZ', save: 'Ctrl+KeyS', erase: 'KeyE', boundaries: 'KeyB', country: 'KeyC', zoomIn: 'Equal', zoomOut: 'Minus', scrollUp: 'ArrowUp', scrollDown: 'ArrowDown', scrollLeft: 'ArrowLeft', scrollRight: 'ArrowRight' },
     operations: { wheelMode: 'zoom' },
     fonts: {
       system: '"Segoe UI", "Microsoft YaHei", sans-serif', yahei: '"Microsoft YaHei", sans-serif',

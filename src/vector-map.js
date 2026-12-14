@@ -54,6 +54,13 @@
     }
     path.lineTo(...point(n-1));
   }
+  function arcPath(index, points) {
+    return cached(strokes, index, () => {
+      const path = new Path2D();
+      append(path, points);
+      return path;
+    });
+  }
   function locationPath(location){return cached(paths,location.id,()=>{const path=new Path2D();for(const ring of location.rings){ring.forEach((index,i)=>append(path,geometry.arcs[Math.abs(index)-1][2],index<0,i===0));path.closePath();}return path;});}
   function riverPath(river){return cached(riverPaths,river.id,()=>{
     const path=new Path2D(),points=river.points,n=points.length/2-1;
@@ -75,17 +82,38 @@
     let batch=batches.at(-1);if(!batch||batch.tile!==tile||batch.points+points>6000){batch={path:new Path2D(),points:0,tile};batches.push(batch);}
     batch.path.addPath(path);batch.points+=points;
   }
-  function drawLand(context,data,view,{owners,countries,colors},kinds,pixelScale){
+  function drawLand(context,data,view,{owners,countries,colors},kinds,pixelScale,ground,textureTone){
     const groups=new Map();
+    const textured = [];
     for(const location of data.locations){
       if(!visible(location.box,view))continue;
-      const color=countries.get(owners[location.id])||(kinds[location.id]===2?colors.wasteland:'#ffffff');
-      if(!groups.has(color))groups.set(color,[]);batchAdd(groups.get(color),locationPath(location),location.points,location.tile);
+      const ownerColor = countries.get(owners[location.id]);
+      const color=ownerColor||(kinds[location.id]===2?colors.wasteland:'#ffffff');
+      const path = locationPath(location);
+      if(!groups.has(color))groups.set(color,[]);batchAdd(groups.get(color),path,location.points,location.tile);
+      if (ground && !ownerColor) batchAdd(textured, path, location.points, location.tile);
     }
     context.lineJoin='round';context.lineCap='round';
     // Fill the antialias seam between adjacent same-color polygons, before borders.
     context.lineWidth=.45/pixelScale;
     for(const[color,batches]of groups){context.fillStyle=context.strokeStyle=color;for(const{path}of batches){context.fill(path);context.stroke(path);}}
+    if (textured.length) {
+      const pattern = context.createPattern(ground, 'no-repeat');
+      pattern.setTransform({ a: data.width / ground.width, d: data.height / ground.height });
+      context.save();
+      const groundOpacity = .85;
+      const textureOpacity = groundOpacity * (1 - textureTone.amount);
+      if (textureTone.amount) {
+        // Tint only the texture's share of the fill and keep the base land color's contribution.
+        context.globalAlpha = (groundOpacity - textureOpacity) / (1 - textureOpacity);
+        context.fillStyle = textureTone.color;
+        for (const { path } of textured) context.fill(path);
+      }
+      context.fillStyle = pattern;
+      context.globalAlpha = textureOpacity;
+      for (const { path } of textured) context.fill(path);
+      context.restore();
+    }
   }
   function drawBorders(context, data, view, { owners, countries, countryRoots, level, colors }, kinds, pixelScale) {
     const meta = window.MapDesignerData.meta;
@@ -103,11 +131,7 @@
         const rightRoot = countryRoots?.get(rightCountry);
         if (!rightRoot || rightRoot !== countryRoots?.get(leftCountry)) batches = coarse;
       }
-      const path = cached(strokes, i, () => {
-        const path = new Path2D();
-        append(path, points);
-        return path;
-      });
+      const path = arcPath(i, points);
       const tile = data.arcTiles[i];
       batchAdd(batches, path, points.length / 2, tile);
       if (parent >= 0) {
@@ -164,11 +188,7 @@
         if (!inside) return;
         for (const groupIndex of inside) {
           if (outside?.has(groupIndex)) continue;
-          const path = cached(strokes, index, () => {
-            const path = new Path2D();
-            append(path, points);
-            return path;
-          });
+          const path = arcPath(index, points);
           const outline = outlines[groupIndex];
           if (borderCount > 1) {
             if (!outline.inward.has(locationId)) outline.inward.set(locationId, new Path2D());
@@ -200,10 +220,10 @@
     }
     context.restore();
   }
-  function drawRivers(context,data,view,color){
-    // Preserve the complete footprint, including varying width, junctions and
-    // islands inside braided rivers. Ownership never participates in this fill.
-    let visibleRivers=0;context.fillStyle=color;
+  function drawRivers(context,data,view){
+    // Use the complete river footprint as an opaque mask, including junctions
+    // and holes for islands inside braided rivers.
+    let visibleRivers=0;context.fillStyle='#000000';
     for(const tile of data.riverTiles)if(visible(tile.box,view)){
       const path=cached(riverTiles,tile.id,()=>{const path=new Path2D();for(const id of tile.rings)path.addPath(riverPath(data.rivers[id]));return path;});
       context.fill(path);visibleRivers+=tile.rings.length;
@@ -218,7 +238,7 @@
     const canvas=context.canvas;
     const kinds=window.MapDesignerData.paintMeta.kinds;
     const transform=target=>target.setTransform(pixelScale,0,0,pixelScale,pixelX,pixelY);
-    const viewKey=JSON.stringify([pixelScale,pixelX,pixelY,canvas.width,canvas.height]);
+    const viewKey=JSON.stringify([pixelScale,pixelX,pixelY,canvas.width,canvas.height,colors.tributariesAsVassals]);
     // The viewport worker can keep the last raster for each layer. Changing the
     // style or water color then reuses the expensive land and border passes.
     function layer(name,settings,draw){
@@ -239,35 +259,148 @@
     }
     context.setTransform(1,0,0,1,0,0);context.clearRect(0,0,canvas.width,canvas.height);
     transform(context);
-    layer('land',[paintRevision,colors.wasteland,colors.vassalColorMode],target=>drawLand(target,data,view,frame,kinds,pixelScale));
+    const ground = texture?.ground;
+    const brightness = ground ? colors.textureBrightness ?? 100 : 100;
+    const adjustment = (brightness - 100) / 100;
+    const textureTone = { color: adjustment < 0 ? '#000000' : '#ffffff', amount: adjustment < 0 ? -adjustment : adjustment / 2 };
+    layer('land',[paintRevision,colors.wasteland,colors.vassalColorMode,colors.vassalDepth,Boolean(ground),brightness],
+      target=>drawLand(target,data,view,frame,kinds,pixelScale,ground,textureTone));
     if(texture?.land){
       context.globalCompositeOperation='source-atop';
       context.drawImage(texture.land,0,0,data.width,data.height);
+      context.globalCompositeOperation='source-over';
     }
+    const drawBorderLayer = () => {
+      const borderColors=level==='countries'?[paintRevision,colors.countryBorder,colors.vassalDepth]:[colors.fineBorder,colors.coarseBorder];
+      layer('borders',[level,...borderColors],target=>drawBorders(target,data,view,frame,kinds,pixelScale));
+    };
+    if (level !== 'none' && level !== 'countries') drawBorderLayer();
+
+    // Let rivers reveal the same water surface as lakes and seas.
+    context.globalCompositeOperation='destination-out';
+    const visibleRivers = layer('rivers', [], target => drawRivers(target, data, view));
     context.globalCompositeOperation='destination-over';
-    if(texture?.ocean)context.drawImage(texture.ocean,0,0,data.width,data.height);
+    if (texture?.ocean) {
+      context.globalAlpha = 1 - textureTone.amount;
+      context.drawImage(texture.ocean, 0, 0, data.width, data.height);
+      context.globalAlpha = 1;
+      if (textureTone.amount) {
+        context.fillStyle = textureTone.color;
+        context.fillRect(0, 0, data.width, data.height);
+      }
+    }
     context.fillStyle=colors.water;context.fillRect(0,0,data.width,data.height);
     context.setTransform(1,0,0,1,0,0);
     context.fillStyle='#e9edf1';context.fillRect(0,0,canvas.width,canvas.height);
     context.globalCompositeOperation='source-over';
     transform(context);
-    const drawRiverLayer = () => layer('rivers', [colors.water], target => drawRivers(target, data, view, colors.water));
-    let visibleRivers;
-    if (level === 'countries') visibleRivers = drawRiverLayer();
-    if(level!=='none'){
+    if (level === 'countries') {
       const groupOpacity = colors.groupBorderOpacity ?? 75;
-      if (level === 'countries' && groupOpacity > 0 && frame.groups?.some(group => group.memberIds.length)) {
-        layer('group-outlines', [paintRevision, frame.groupRevision, groupOpacity], target => drawGroupOutlines(target, data, view, frame, kinds, groupOpacity));
+      if (groupOpacity > 0 && frame.groups?.some(group => group.memberIds.length)) {
+        layer('group-outlines', [paintRevision, frame.groupRevision, groupOpacity, colors.vassalDepth], target => drawGroupOutlines(target, data, view, frame, kinds, groupOpacity));
       }
-      const borderColors=level==='countries'?[paintRevision,colors.countryBorder]:[colors.fineBorder,colors.coarseBorder];
-      layer('borders',[level,...borderColors],target=>drawBorders(target,data,view,frame,kinds,pixelScale));
+      drawBorderLayer();
     }
-    if (level !== 'countries') visibleRivers = drawRiverLayer();
     if(canvas.dataset){
       canvas.dataset.vectorRivers=String(visibleRivers);
       canvas.dataset.vector='true';
     }
     return visibleRivers;
+  }
+  // Use the same shared arcs as the political borders. Each exterior arc is
+  // visited once, even when the selected territory spans several countries.
+  async function outlineGeometry({ ids, missing }) {
+    const data = await ready();
+    const inside = new Set(ids), arcs = [];
+    for (const id of inside) {
+      const plot = data.locationsById.get(id);
+      if (!plot) continue;
+      for (const ring of plot.rings) for (const ref of ring) {
+        const index = Math.abs(ref) - 1;
+        const [a, b, points, box] = data.arcs[index];
+        if (inside.has(a) !== inside.has(b)) arcs.push({ index, points, box, tile: data.arcTiles[index] });
+      }
+    }
+    arcs.sort((a,b) => a.tile - b.tile);
+    return { arcs, anchors: missing.map(plots => interiorPoint(data, plots)) };
+  }
+
+  // A missing capital gets a temporary link endpoint on land. Pick the widest
+  // interior interval near the middle of a plot, avoiding bays and holes.
+  function interiorPoint(data, ids) {
+    const plots = ids.map(id => data.locationsById.get(id)).filter(Boolean);
+    if (!plots.length) return null;
+    const middle = (plot, i) => (plot.box[i] + plot.box[i+2]) / 2;
+    const mean = i => plots.reduce((sum,p) => sum + middle(p,i), 0) / plots.length;
+    const cx = mean(0), cy = mean(1);
+    const distance = p => (middle(p,0)-cx)**2 + (middle(p,1)-cy)**2;
+    const plot = plots.reduce((best,p) => distance(p) < distance(best) ? p : best);
+    // The plot may consist of several islands. A scan through the largest
+    // ring still intersects land when the center of the full box is at sea.
+    let maxSpan = 0, y;
+    for (const ring of plot.rings) {
+      let top = Infinity, bottom = -Infinity;
+      for (const ref of ring) {
+        const box = data.arcs[Math.abs(ref)-1][3];
+        top = Math.min(top, box[1]);
+        bottom = Math.max(bottom, box[3]);
+      }
+      if (bottom-top > maxSpan) {
+        maxSpan = bottom-top;
+        y = (top+bottom)/2;
+      }
+    }
+    const xs = [];
+    for (const ring of plot.rings) for (const ref of ring) {
+      const p = data.arcs[Math.abs(ref)-1][2];
+      for (let i=2; i<p.length; i+=2) {
+        const y0=p[i-1], y1=p[i+1];
+        if ((y0>y) !== (y1>y)) xs.push(p[i-2] + (p[i]-p[i-2]) * (y-y0)/(y1-y0));
+      }
+    }
+    xs.sort((a,b) => a-b);
+    let widest = 0, anchor = null;
+    for (let i=1; i<xs.length; i+=2) {
+      if (xs[i]-xs[i-1] <= widest) continue;
+      widest = xs[i]-xs[i-1];
+      anchor = { x: (xs[i]+xs[i-1])/2, y };
+    }
+    return anchor;
+  }
+
+  // Query the already decoded map in the viewport worker, without sending
+  // hover replies through the viewport's render/bitmap message handler.
+  async function territoryOutline(request) {
+    if (!viewportWorker || geometry || !workerStats) return outlineGeometry(request);
+    const { port1, port2 } = new MessageChannel();
+    let timer;
+    try {
+      return await new Promise((resolve,reject) => {
+        timer = setTimeout(reject, 3000);
+        port1.onmessage = ({data}) => data ? resolve(data) : reject();
+        port1.onmessageerror = reject;
+        viewportWorker.postMessage({ outline: request, port: port2 }, [port2]);
+      });
+    } catch {
+      return outlineGeometry(request);
+    } finally {
+      clearTimeout(timer);
+      port1.close();
+    }
+  }
+  function strokeOutline(ctx, arcs, view, scale) {
+    const batches = [];
+    for (const {index, points, box, tile} of arcs) {
+      if (!visible(box, view)) continue;
+      const path = arcPath(index, points);
+      batchAdd(batches, path, points.length / 2, tile);
+    }
+    ctx.lineJoin = ctx.lineCap = 'round';
+    for (const [color, width] of [['#222139cc', 4.2], ['#ffe477', 2.2]]) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width / scale;
+      for (const {path} of batches) ctx.stroke(path);
+    }
   }
   function runWorker(install) {
     let canvas;
@@ -275,6 +408,11 @@
     self.MapStyles = { load: style => textures.get(style) };
     install(self, () => {});
     self.onmessage = async ({ data }) => {
+      if (data.outline) {
+        try { data.port.postMessage(await self.VectorMap.territoryOutline(data.outline)); }
+        catch { data.port.postMessage(null); }
+        return;
+      }
       try {
         if (data.sources) Object.assign(self, data.sources);
         const { frame } = data;
@@ -312,8 +450,9 @@
         const style=frame.colors.style;
         let texture;
         if(style!=='classic'&&!workerStyles.has(style)){
-          const {land,ocean}=await window.MapStyles.load(style);
-          texture={land:await createImageBitmap(land),ocean:ocean?await createImageBitmap(ocean):null};
+          const layers = await window.MapStyles.load(style);
+          texture = Object.fromEntries(await Promise.all(Object.entries(layers)
+            .map(async ([key, image]) => [key, await createImageBitmap(image)])));
         }
         const result = await new Promise((resolve,reject)=>{
           viewportWorker.onmessage = ({data}) => data.error ? reject(new Error(data.error)) : resolve(data);
@@ -345,7 +484,39 @@
       context.canvas.dataset.renderer='main';
     }
   }
-  window.VectorMap={ready,render,renderViewport,riverContains:(x,y)=>{
+  async function highlightChanges(context, frame, changes, previousOwners) {
+    const data = await ready();
+    const { scale, ratio, offsetX, offsetY, width, height } = frame;
+    const view = [-offsetX / scale, -offsetY / scale, (width - offsetX) / scale, (height - offsetY) / scale];
+    const added = [], transferred = [];
+    for (const [id] of changes) {
+      const location = data.locationsById.get(id);
+      if (!location || !visible(location.box, view)) continue;
+      batchAdd(previousOwners[id] ? transferred : added, locationPath(location), location.points, location.tile);
+    }
+    context.save();
+    context.setTransform(ratio * scale, 0, 0, ratio * scale, ratio * offsetX, ratio * offsetY);
+    context.lineWidth = .85 / scale;
+    context.lineJoin = 'round';
+    for (const [batches, color] of [[added, '#087aac'], [transferred, '#f09320']]) {
+      context.strokeStyle = color;
+      for (const { path } of batches) context.stroke(path);
+    }
+    context.restore();
+  }
+  async function overlay(ctx, ids, fill, stroke, width) {
+    const data = await ready();
+    ctx.lineWidth = width;
+    for (const id of ids) {
+      const plot = data.locationsById.get(id);
+      if (!plot) continue;
+      const path = locationPath(plot);
+      const color = typeof fill === 'function' ? fill(id) : fill;
+      if (color) { ctx.fillStyle = color; ctx.fill(path); }
+      if (stroke) { ctx.strokeStyle = stroke; ctx.stroke(path); }
+    }
+  }
+  window.VectorMap={overlay,ready,render,renderViewport,territoryOutline,strokeOutline,highlightChanges,riverContains:(x,y)=>{
     const rivers=geometry?.rivers || workerRivers;
     if(!rivers)return false;const context=document.createElement('canvas').getContext('2d');let winding=0;
     for(const river of rivers)if(visible(river.box,[x,y,x,y])&&context.isPointInPath(riverPath(river),x,y)){

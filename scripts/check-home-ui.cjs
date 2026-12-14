@@ -13,7 +13,7 @@ async function check(page, kind, app) {
   const imported = path.join(folder, name + '.mapdesign');
   const duplicate = path.join(folder, name + ' (2).mapdesign');
   try {
-    assert.equal(await page.locator('#home .home-action').count(), 4);
+    assert.equal(await page.locator('#home .home-action:visible').count(), 4);
     assert.equal(await page.locator('#home .hero,#home .intro,#home .steps').count(), 0);
     await page.screenshot({ path: path.join(root, `output/home-${kind}.png`) });
     await page.locator('#create-map').click();
@@ -47,6 +47,7 @@ async function check(page, kind, app) {
     assert.equal(await fs.readFile(imported, 'utf8'), text);
     assert.equal(await fs.readFile(duplicate, 'utf8'), text);
     await page.locator('#create-map').click(); await page.locator('#choose-eu5').click();
+    await page.locator('#replace-project [value=keep]').click();
     await page.waitForFunction(() => !document.querySelector('#choose-eu5').disabled && location.hash === '#map');
     assert.equal(await page.locator('.country-list-item').count(), 0);
     const blank = await page.evaluate(() => window.MapProject.capture());

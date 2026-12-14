@@ -6,6 +6,7 @@
   const nameInput = document.getElementById('group-name');
   const descriptionInput = document.getElementById('group-description');
   const colorInput = document.getElementById('group-color');
+  const leader = document.getElementById('group-leader');
   const members = document.getElementById('group-members');
   const deleteButton = document.getElementById('delete-group');
   const error = document.getElementById('group-error');
@@ -65,7 +66,7 @@
       const location = await window.MapPainting.locationAtPoint(point);
       await window.MapPainting.whenIdle();
       if (memberPick !== pick || document.querySelector('dialog[open]')) return;
-      const owner = location && location.kind !== 1 && window.MapPainting.ownerOf(location.id);
+      const owner = location && location.kind !== 1 && window.CountryStore.displayId(window.MapPainting.ownerOf(location.id));
       const country = window.CountryStore.list().find(entry => entry.id === owner);
       if (!country) {
         updateMemberPick('请点击已着色的国家领土。Esc 退出。');
@@ -79,11 +80,17 @@
         return;
       }
       const memberIds = adding ? [...group.memberIds, owner] : group.memberIds.filter(id => id !== owner);
-      commit(groups.map(entry => entry === group ? { ...entry, memberIds } : entry), adding ? '加入集团' : '退出集团');
+      commit(groups.map(entry => entry === group ? withMembers(entry, memberIds) : entry), adding ? '加入集团' : '退出集团');
       updateMemberPick(adding ? `已加入${name}。Esc 退出。` : `已移除${name}。Esc 退出。`);
     } catch {
       if (memberPick === pick) updateMemberPick('无法更新集团成员，请重试。');
     }
+  }
+
+  function withMembers(group, memberIds) {
+    const next = { ...group, memberIds };
+    if (!memberIds.includes(next.leaderId)) delete next.leaderId;
+    return next;
   }
 
   function validate(entries) {
@@ -102,8 +109,12 @@
           memberIds.some(id => typeof id !== 'string' || !/^[\w-]{1,100}$/.test(id))) {
         throw new Error('集团成员无效。');
       }
+      if (group.leaderId != null && !memberIds.includes(group.leaderId)) {
+        throw new Error('集团领袖必须是集团成员。');
+      }
       return { id: group.id, name: group.name.trim(), description: group.description,
-        color: group.color.toLowerCase(), memberIds: [...new Set(memberIds)] };
+        color: group.color.toLowerCase(), memberIds: [...new Set(memberIds)],
+        ...(group.leaderId ? { leaderId: group.leaderId } : {}) };
     });
     // Keep the first occurrence and preserve every distinct color in older maps.
     const used = new Set(validated.map(group => group.color));
@@ -140,6 +151,15 @@
     members.scrollTop = 0;
   }
 
+  function refreshLeader(selected = leader.value) {
+    const options = Array.from(members.querySelectorAll('input:checked'), input =>
+      new Option(input.parentElement.textContent, input.value));
+    leader.disabled = !options.length;
+    leader.replaceChildren(new Option(leader.disabled ? '请先勾选成员国家' : '无', ''), ...options);
+    leader.value = options.some(option => option.value === selected) ? selected : '';
+  }
+  members.addEventListener('change', () => refreshLeader());
+
   function open(group) {
     stopMapDrag();
     cancelMemberPick();
@@ -149,6 +169,7 @@
     descriptionInput.value = group?.description ?? '';
     colorInput.value = group?.color ?? availableColor(defaultColor, new Set(groups.map(entry => entry.color)));
     renderMembers(group?.memberIds ?? []);
+    refreshLeader(group?.leaderId ?? '');
     deleteButton.hidden = !group;
     error.hidden = true;
     dialog.showModal();
@@ -218,7 +239,7 @@
         else memberIds.delete(countryId);
       }
       if (memberIds.size === group.memberIds.length && group.memberIds.every(id => memberIds.has(id))) return group;
-      return { ...group, memberIds: [...memberIds] };
+      return withMembers(group, [...memberIds]);
     });
     if (next.every((group, index) => group === groups[index])) return;
     const before = groups;
@@ -308,9 +329,7 @@
   for (const event of ['hashchange', 'country-selection']) {
     window.addEventListener(event, cancelMemberPick);
   }
-  for (const id of ['pick-country', 'toggle-group-list']) {
-    document.getElementById(id).addEventListener('click', cancelMemberPick);
-  }
+  document.getElementById('toggle-group-list').addEventListener('click', cancelMemberPick);
   window.addEventListener('keydown', event => {
     if (event.key !== 'Escape' || !memberPick || document.querySelector('dialog[open]')) return;
     event.preventDefault();
@@ -339,6 +358,7 @@
       return;
     }
     const group = { id: editingId ?? crypto.randomUUID(), name, description: descriptionInput.value.trim(), color, memberIds };
+    if (leader.value) group.leaderId = leader.value;
     const previous = groups.find(entry => entry.id === editingId);
     if (JSON.stringify(previous) === JSON.stringify(group)) {
       dialog.close();
@@ -354,7 +374,7 @@
     }
   });
   window.GroupStore = {
-    validate, restore, updateMemberships,
+    validate, restore, updateMemberships, cancelMemberPick,
     membershipsOf: countryId => new Set(groups.filter(group => group.memberIds.includes(countryId)).map(group => group.id)),
     pickingMember: () => Boolean(memberPick),
     pickMember,
@@ -362,7 +382,7 @@
     list: () => {
       if (!groups.length) return [];
       const countryIds = new Set(window.CountryStore.list().map(country => country.id));
-      return groups.map(group => ({ ...group, memberIds: group.memberIds.filter(id => countryIds.has(id)) }));
+      return groups.map(group => withMembers(group, group.memberIds.filter(id => countryIds.has(id))));
     },
   };
 })();

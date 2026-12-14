@@ -7,6 +7,7 @@
   const nameInput = document.getElementById('country-name');
   const typeInput = document.getElementById('country-type');
   const descriptionInput = document.getElementById('country-description');
+  const relationSelect = document.getElementById('country-relation');
   const suzerainSelect = document.getElementById('country-suzerain');
   const groupChoices = document.getElementById('country-groups');
   const swatch = document.getElementById('country-color-swatch');
@@ -74,17 +75,60 @@
     }
   }
 
-  function displayColors() {
-    const base = new Map(countries.map(country => [country.id, country.color]));
-    const { vassalColorMode } = window.MapAppearance.capture();
+  // The visible country for a plot is its nearest ancestor within the depth limit.
+  // Keep this projection separate from editable countries and snapshot ownership.
+  let projection;
+  function politicalView(entries = countries, settings = window.MapAppearance.capture()) {
+    const { vassalDepth: limit, tributariesAsVassals } = settings;
+    if (entries === countries && projection?.entries === entries && projection.limit === limit &&
+        projection.tributariesAsVassals === tributariesAsVassals) return projection;
+    // Cut only tribute edges in the display tree. The original tree remains editable.
+    const realms = tributariesAsVassals ? entries : entries.map(country => {
+      if (!country.tributary) return country;
+      const { suzerainId, tributary, ...independent } = country;
+      return independent;
+    });
+    const { ordered, depths, roots } = hierarchy(realms);
+    const visible = new Map();
+    let maxDepth = 0;
+    for (const { id, suzerainId } of ordered) {
+      const depth = depths.get(id);
+      maxDepth = Math.max(maxDepth, depth);
+      visible.set(id, limit !== null && depth > limit ? visible.get(suzerainId) : id);
+    }
+    const view = { entries, realms, limit, tributariesAsVassals, visible, maxDepth, roots };
+    if (entries === countries) projection = view;
+    return view;
+  }
+
+  // Map pans reuse the same country array. Avoid resampling thousands of shades per frame.
+  let palette;
+  function displayColors(entries = countries) {
+    const settings = window.MapAppearance.capture();
+    const { vassalColorMode, vassalDepth, tributariesAsVassals } = settings;
+    const key = [vassalColorMode, vassalDepth, tributariesAsVassals, ...reservedColors.keys()].join('/');
+    if (entries === countries && palette?.entries === entries && palette.key === key) {
+      return new Map(palette.colors);
+    }
+    const { realms, visible } = politicalView(entries, settings);
+    const colors = resolveColors(realms, vassalColorMode);
+    if (vassalDepth !== null) {
+      for (const [id, ruler] of visible) colors.set(id, colors.get(ruler));
+    }
+    if (entries === countries) palette = { entries, key, colors: new Map(colors) };
+    return colors;
+  }
+
+  function resolveColors(entries, vassalColorMode) {
+    const base = new Map(entries.map(country => [country.id, country.color]));
     if (vassalColorMode === 'free') return base;
 
     const display = new Map(base);
     const used = new Set(['#ffffff', ...reservedColors.keys(), ...base.values()]);
     const familyColors = new Map();
-    const vassals = countries.filter(country => country.suzerainId).sort((a, b) => a.id.localeCompare(b.id));
+    const vassals = hierarchy([...entries].sort((a, b) => a.id.localeCompare(b.id))).ordered;
     for (const vassal of vassals) {
-      const suzerainColor = base.get(vassal.suzerainId);
+      const suzerainColor = display.get(vassal.suzerainId);
       if (!suzerainColor) continue;
       if (vassalColorMode === 'same') {
         display.set(vassal.id, suzerainColor);
@@ -98,6 +142,16 @@
       used.add(color);
     }
     return display;
+  }
+
+  function availableColor(entries = countries) {
+    const used = new Set([...reservedColors.keys(), ...entries.map(country => country.color)]);
+    const preset = presets.find(color => !used.has(color));
+    if (preset) return preset;
+    for (let value = 1; ; value++) {
+      const color = '#' + value.toString(16).padStart(6, '0');
+      if (!used.has(color)) return color;
+    }
   }
 
   function displayError(id, message) {
@@ -178,16 +232,42 @@
     picker.hidden = !open;
     swatch.setAttribute('aria-expanded', String(open));
   }
+  const folded = new Set();
+  window.addEventListener('editor-reset', () => folded.clear());
   function renderCountries() {
     const scrollTop = countryScroll.scrollTop;
     const list = document.getElementById('country-list');
     const rows = document.createDocumentFragment();
     const shownColors = displayColors();
+    const { children, depths } = hierarchy(countries);
+    let skipBelow = Infinity;
     const names = new Map();
     let unnamed = 0;
     for (const country of countries) names.set(country.id, fullName(country) || `未命名国家 ${++unnamed}`);
     for (const country of countries) {
+      const depth = depths.get(country.id);
+      if (depth > skipBelow) continue;
+      skipBelow = Infinity;
       const item = document.createElement('li');
+      item.dataset.depth = depth;
+      item.style.setProperty('--indent', Math.min(depth, 6) * 12 + 'px');
+      if (children.get(country.id).length) {
+        const closed = folded.has(country.id);
+        if (closed) skipBelow = depth;
+        const branch = document.createElement('button');
+        branch.type = 'button';
+        branch.className = 'country-branch';
+        branch.textContent = closed ? '▸' : '▾';
+        branch.title = (closed ? '展开' : '收起') + names.get(country.id) + '的附庸';
+        branch.setAttribute('aria-label', branch.title);
+        branch.setAttribute('aria-expanded', String(!closed));
+        branch.addEventListener('click', () => {
+          if (closed) folded.delete(country.id);
+          else folded.add(country.id);
+          renderCountries();
+        });
+        item.append(branch);
+      }
       item.className = 'country-list-item';
       item.dataset.countryId = country.id;
       item.classList.toggle('country-vassal', Boolean(country.suzerainId));
@@ -206,7 +286,8 @@
       select.draggable = true;
       select.setAttribute('aria-pressed', String(country.id === selectedId));
       select.title = `查看${label.textContent}的国家信息。拖到其他国名可设为附庸，拖到行间可排序。`;
-      if (country.suzerainId) select.title += ` 宗主国：${names.get(country.suzerainId)}。拖出国家列表可解除附庸。`;
+      if (country.tributary) select.title += ` 朝贡对象：${names.get(country.suzerainId)}。拖出国家列表可解除朝贡。`;
+      else if (country.suzerainId) select.title += ` 宗主国：${names.get(country.suzerainId)}。拖出国家列表可解除附庸。`;
       select.append(chip, label);
       select.addEventListener('click', () => openCountry(country));
       const edit = document.createElement('button');
@@ -255,17 +336,33 @@
         if (entry.capital && Number.isInteger(entry.capital.locationId) && entry.capital.locationId > 0 && Number.isFinite(entry.capital.x) && Number.isFinite(entry.capital.y) && entry.capital.x >= 0 && entry.capital.x < window.MapTemplate.width && entry.capital.y >= 0 && entry.capital.y < window.MapTemplate.height) normalized.capital = { ...entry.capital };
         else if (entry.capital === null) normalized.capital = null;
         if (typeof entry.suzerainId === 'string') normalized.suzerainId = entry.suzerainId;
+        if (normalized.suzerainId && entry.tributary === true) normalized.tributary = true;
         const key = normalizedName(fullName(normalized));
         if (countries.some(other => other.id === normalized.id || other.color === normalized.color || (key && normalizedName(fullName(other)) === key))) continue;
         countries.push(normalized);
       }
     }
   } catch { /* Local storage may be unavailable; creation still works in this session. */ }
-  const storedRoots = new Set(countries.filter(country => !country.suzerainId).map(country => country.id));
-  for (const country of countries) {
-    if (!storedRoots.has(country.suzerainId)) delete country.suzerainId;
+  {
+    // Local recovery can contain dangling references when a malformed entry was skipped.
+    const stored = new Map(countries.map(c => [c.id, c]));
+    const checked = new Set();
+    for (const country of countries) {
+      const path = new Set();
+      let current = country;
+      while (!checked.has(current.id)) {
+        path.add(current.id);
+        if (!stored.has(current.suzerainId) || path.has(current.suzerainId)) {
+          delete current.suzerainId;
+          delete current.tributary;
+          break;
+        }
+        current = stored.get(current.suzerainId);
+      }
+      for (const id of path) checked.add(id);
+    }
+    countries = hierarchy(countries).ordered;
   }
-  countries = groupCountries(countries);
   renderCountries();
 
   function selectCountry(id) {
@@ -281,7 +378,7 @@
   }
 
   function clearDropMarker() {
-    for (const item of countryList.children) item.classList.remove('country-drop-before', 'country-drop-after', 'country-drop-suzerain');
+    for (const item of countryList.querySelectorAll('.country-drop-before,.country-drop-after,.country-drop-suzerain')) item.classList.remove('country-drop-before', 'country-drop-after', 'country-drop-suzerain');
   }
   function updateDropMarker() {
     clearDropMarker();
@@ -294,11 +391,10 @@
       countryDrag.suzerainTarget = targetRow?.dataset.countryId ?? null;
     }
     if (countryDrag.suzerainTarget) {
-      const root = suzerainRoot(countryDrag.suzerainTarget);
-      if (root && root !== countryDrag.id) targetRow.classList.add('country-drop-suzerain');
+      if (!countryDrag.branch.has(countryDrag.suzerainTarget)) targetRow.classList.add('country-drop-suzerain');
       return;
     }
-    const rows = [...countryList.children].filter(item => item.dataset.countryId !== countryDrag.id);
+    const rows = [...countryList.children].filter(item => !countryDrag.branch.has(item.dataset.countryId));
     const next = rows.find(item => {
       const bounds = item.getBoundingClientRect();
       return countryDrag.y < bounds.top + bounds.height / 2;
@@ -328,7 +424,7 @@
     const select = event.target.closest('.country-select');
     if (!select) { event.preventDefault(); return; }
     const row = select.closest('.country-list-item');
-    countryDrag = { id: row.dataset.countryId, x: event.clientX, y: event.clientY, beforeId: null };
+    countryDrag = { id: row.dataset.countryId, branch: branchIds(row.dataset.countryId), x: event.clientX, y: event.clientY, beforeId: null };
     event.dataTransfer.effectAllowed = 'move';
     event.dataTransfer.setData('text/plain', countryDrag.id);
     row.classList.add('country-dragging');
@@ -339,8 +435,7 @@
     event.preventDefault();
     countryDrag.x = event.clientX; countryDrag.y = event.clientY;
     updateDropMarker();
-    const root = suzerainRoot(countryDrag.suzerainTarget);
-    event.dataTransfer.dropEffect = root === countryDrag.id ? 'none' : 'move';
+    event.dataTransfer.dropEffect = countryDrag.branch.has(countryDrag.suzerainTarget) ? 'none' : 'move';
   });
   countryScroll.addEventListener('dragleave', event => {
     if (countryDrag && !countryScroll.contains(event.relatedTarget)) {
@@ -355,10 +450,11 @@
     const before = countries.map(country => ({ ...country }));
     const moved = countries.find(country => country.id === countryDrag.id);
     if (countryDrag.suzerainTarget) {
-      const root = suzerainRoot(countryDrag.suzerainTarget);
+      const parent = countryDrag.suzerainTarget;
+      const blocked = countryDrag.branch.has(parent);
       finishCountryDrag();
-      if (!moved || !root || root === moved.id || root === moved.suzerainId) return;
-      changeSuzerain(moved, root, before);
+      if (!moved || blocked || parent === moved.suzerainId) return;
+      changeSuzerain(moved, parent, before);
       return;
     }
     const next = countries.filter(country => country.id !== countryDrag.id);
@@ -366,7 +462,7 @@
     finishCountryDrag();
     if (!moved || index < 0) return;
     next.splice(index, 0, moved);
-    const grouped = groupCountries(next);
+    const grouped = hierarchy(next).ordered;
     if (grouped.every((country, i) => country.id === countries[i].id)) return;
     countries = grouped;
     renderCountries(); saveCountries(); notifyCountryChange(before, '国家排序');
@@ -386,20 +482,39 @@
   });
   countryList.addEventListener('dragend', finishCountryDrag);
   window.addEventListener('hashchange', finishCountryDrag);
+  function copyCountry(country) {
+    return { ...country, ...(country.capital ? { capital: { ...country.capital } } : {}) };
+  }
   window.CountryStore = {
-    displayColors, fullName,
-    borderRoots: () => new Map(countries.map(country => [country.id, country.suzerainId || country.id])),
+    displayColors, fullName, normalizedName, availableColor,
+    hierarchy,
+    borderRoots: () => new Map(politicalView().roots),
+    maxDepth: (tributariesAsVassals = window.MapAppearance.capture().tributariesAsVassals) =>
+      politicalView(countries, { ...window.MapAppearance.capture(), tributariesAsVassals }).maxDepth,
+    displayId: id => politicalView().visible.get(id),
+    displayList: () => {
+      const { realms, visible } = politicalView();
+      return realms.filter(c => visible.get(c.id) === c.id).map(copyCountry);
+    },
+    displayOwners: owners => {
+      const { visible, limit, maxDepth } = politicalView();
+      if (limit === null || limit >= maxDepth) return { ...owners };
+      const result = {};
+      for (const [plot, id] of Object.entries(owners)) result[plot] = visible.get(id);
+      return result;
+    },
     openInfo: id => {
       const country = countries.find(entry => entry.id === id);
       if (!country || document.querySelector('dialog[open]')) return false;
       openCountry(country);
       return true;
     },
-    list: () => countries.map(country => ({ ...country, ...(country.capital ? { capital: { ...country.capital } } : {}) })), refresh: renderCountries, selected: () => selectedId, select: selectCountry,
+    list: () => countries.map(copyCountry), refresh: renderCountries, selected: () => selectedId, select: selectCountry,
     restore: entries => {
-      countries = groupCountries(entries.map(country => ({ ...country, ...(country.capital ? { capital: { ...country.capital } } : {}) })));
-      if (!countries.some(country => country.id === selectedId)) selectCountry(null);
-      renderCountries(); saveCountries(); notifyCountryChange();
+      countries = hierarchy(entries.map(copyCountry)).ordered;
+      if (selectedId && !countries.some(country => country.id === selectedId)) selectCountry(null);
+      else renderCountries();
+      saveCountries(); notifyCountryChange();
     }
   };
 
@@ -412,69 +527,91 @@
   };
   window.addEventListener('capital-mode-change', renderCountries);
 
-  function suzerainRoot(id) {
-    const country = countries.find(entry => entry.id === id);
-    return country?.suzerainId || country?.id;
-  }
-
-  function groupCountries(entries) {
-    const groups = new Map(entries.filter(country => !country.suzerainId).map(country => [country.id, [country]]));
-    const unattached = [];
+  // Keep the stored edge direct. Resolve political borders and list order in one traversal.
+  function hierarchy(entries) {
+    const children = new Map(entries.map(c => [c.id, []]));
+    if (children.size !== entries.length) throw new Error('国家编号重复。');
+    const stack = [], ordered = [], roots = new Map(), depths = new Map();
     for (const country of entries) {
-      if (!country.suzerainId) continue;
-      const group = groups.get(country.suzerainId);
-      if (group) group.push(country);
-      else unattached.push(country);
+      if (country.suzerainId == null) stack.push(country);
+      else {
+        const siblings = children.get(country.suzerainId);
+        if (!siblings) throw new Error('宗主国不存在。');
+        siblings.push(country);
+      }
     }
-    return [...groups.values()].flat().concat(unattached);
+    stack.reverse();
+    while (stack.length) {
+      const country = stack.pop();
+      const { id, suzerainId } = country;
+      ordered.push(country);
+      roots.set(id, roots.get(suzerainId) ?? id);
+      depths.set(id, suzerainId == null ? 0 : depths.get(suzerainId) + 1);
+      const subjects = children.get(id);
+      for (let i = subjects.length - 1; i >= 0; i--) stack.push(subjects[i]);
+    }
+    if (ordered.length !== entries.length) throw new Error('宗主关系不能形成循环。');
+    return { ordered, children, roots, depths };
   }
 
-  function applySuzerain(country, root) {
-    if (country.suzerainId === root) return [];
-    if (!root) {
+  function branchIds(id) {
+    const { children } = hierarchy(countries);
+    const ids = new Set([id]);
+    for (const parent of ids) {
+      for (const child of children.get(parent) || []) ids.add(child.id);
+    }
+    return ids;
+  }
+
+  function applySuzerain(country, parent, tribute = false) {
+    // A type-only edit keeps the current position in the ruler's branch.
+    if (parent && tribute) country.tributary = true;
+    else delete country.tributary;
+    if (country.suzerainId === parent) return;
+    countries = countries.filter(entry => entry.id !== country.id);
+    if (parent) {
+      country.suzerainId = parent;
+      const byId = new Map(countries.map(c => [c.id, c]));
+      for (let id = parent; id; id = byId.get(id)?.suzerainId) folded.delete(id);
+      countries.splice(countries.findIndex(entry => entry.id === parent) + 1, 0, country);
+    } else {
       delete country.suzerainId;
-      countries = countries.filter(entry => entry.id !== country.id);
       countries.push(country);
-      return [];
     }
-    const followers = countries.filter(entry => entry.suzerainId === country.id);
-    country.suzerainId = root;
-    for (const vassal of followers) vassal.suzerainId = root;
-    const moved = new Set([country, ...followers]);
-    countries = countries.filter(entry => !moved.has(entry));
-    countries.splice(countries.findIndex(entry => entry.id === root) + 1, 0, country, ...followers);
-    return followers;
+    countries = hierarchy(countries).ordered;
   }
 
-  function updateCountryGroups(countryId, selectedGroups, root, followers) {
-    const selections = new Map([[countryId, selectedGroups]]);
-    if (followers.length) {
-      const inheritedGroups = window.GroupStore.membershipsOf(root);
-      for (const follower of followers) selections.set(follower.id, inheritedGroups);
-    }
-    return window.GroupStore.updateMemberships(selections);
-  }
-
-  function changeSuzerain(country, root, before) {
-    const followers = applySuzerain(country, root);
-    const groupsBefore = root
-      ? updateCountryGroups(country.id, window.GroupStore.membershipsOf(root), root, followers)
+  function changeSuzerain(country, parent, before) {
+    applySuzerain(country, parent);
+    const groupsBefore = parent
+      ? window.GroupStore.updateMemberships(new Map([[country.id, window.GroupStore.membershipsOf(parent)]]))
       : undefined;
     renderCountries();
     saveCountries();
-    notifyCountryChange(before, root ? '设定宗主国' : '解除附庸', groupsBefore);
+    notifyCountryChange(before, parent ? '设定宗主国' : '解除附庸', groupsBefore);
   }
+
+  function updateRelation() {
+    relationSelect.disabled = !suzerainSelect.value;
+    if (relationSelect.disabled) relationSelect.value = '';
+    else if (!relationSelect.value) relationSelect.value = 'vassal';
+    suzerainSelect.labels[0].textContent = relationSelect.value === 'tributary' ? '朝贡对象' : '直属宗主国';
+  }
+  relationSelect.addEventListener('change', updateRelation);
 
   function fillSuzerains(existing) {
     const names = new Map(countries.map((country, index) => [country.id, fullName(country) || `未命名国家 ${index + 1}`]));
+    const blocked = existing ? branchIds(existing.id) : new Set();
     suzerainSelect.replaceChildren(new Option('无（独立国家）', ''));
     for (const country of countries) {
-      const root = country.suzerainId || country.id;
-      if (root === existing?.id) continue;
-      const label = country.suzerainId ? `${names.get(country.id)}（归属 ${names.get(root)}）` : names.get(country.id);
+      if (blocked.has(country.id)) continue;
+      const relation = country.tributary ? '朝贡于' : '直属';
+      const label = country.suzerainId ? `${names.get(country.id)}（${relation} ${names.get(country.suzerainId)}）` : names.get(country.id);
       suzerainSelect.add(new Option(label, country.id));
     }
     suzerainSelect.value = existing?.suzerainId || '';
+    relationSelect.value = existing?.tributary ? 'tributary' : 'vassal';
+    updateRelation();
     displayError('country-suzerain-error', '');
   }
 
@@ -505,9 +642,10 @@
   }
 
   suzerainSelect.addEventListener('change', () => {
-    const root = suzerainRoot(suzerainSelect.value);
-    if (!root) return;
-    const selectedGroups = window.GroupStore.membershipsOf(root);
+    updateRelation();
+    const parent = suzerainSelect.value;
+    if (!parent) return;
+    const selectedGroups = window.GroupStore.membershipsOf(parent);
     for (const checkbox of groupChoices.querySelectorAll('input')) checkbox.checked = selectedGroups.has(checkbox.value);
   });
 
@@ -531,13 +669,7 @@
     nameInput.value = existing?.name || '';
     typeInput.value = existing?.countryType || '';
     descriptionInput.value = existing?.description || '';
-    let next = presets.find(preset => !reservedColors.has(preset) && !countries.some(country => country.color === preset));
-    if (!next) {
-      let value = 1;
-      while (reservedColors.has('#' + value.toString(16).padStart(6, '0')) || countries.some(country => country.color === '#' + value.toString(16).padStart(6, '0'))) value++;
-      next = '#' + value.toString(16).padStart(6, '0');
-    }
-    setColor(existing?.color || next);
+    setColor(existing?.color || availableColor());
     dialog.showModal();
     nameInput.focus();
   }
@@ -559,15 +691,24 @@
   });
   document.getElementById('create-country').addEventListener('click', () => openCountry());
   document.getElementById('delete-country').addEventListener('click', () => {
+    if (MapPainting.locked().includes(editingId)) {
+      displayError('country-name-error', '该国领土已锁定，请先在「更多」中解除锁定。');
+      return;
+    }
     const before = countries.map(country => ({ ...country }));
+    const groupsBefore = window.GroupStore.updateMemberships(new Map([[editingId, new Set()]]));
     countries = countries.filter(country => country.id !== editingId);
     for (const country of countries) {
-      if (country.suzerainId === editingId) delete country.suzerainId;
+      if (country.suzerainId === editingId) {
+        delete country.suzerainId;
+        delete country.tributary;
+      }
     }
+    countries = hierarchy(countries).ordered;
     if (selectedId === editingId) selectCountry(null);
     renderCountries();
     saveCountries();
-    notifyCountryChange(before);
+    notifyCountryChange(before, undefined, groupsBefore);
     dialog.close();
   });
   for (const id of ['close-country-dialog', 'cancel-country']) document.getElementById(id).addEventListener('click', () => dialog.close());
@@ -622,18 +763,18 @@
     const countryType = typeInput.value.trim();
     if (countryType) next.countryType = countryType;
     else delete next.countryType;
-    const root = suzerainRoot(suzerainSelect.value);
-    if (suzerainSelect.value && (!root || root === next.id)) {
-      displayError('country-suzerain-error', '不能选择自己或自己的附庸作为宗主国。');
+    const parent = suzerainSelect.value || undefined;
+    if (parent && (!countries.some(c => c.id === parent) || branchIds(next.id).has(parent))) {
+      displayError('country-suzerain-error', '不能选择自己或下级国家作为宗主国。');
       suzerainSelect.focus();
       return;
     }
     if (draftCapital !== undefined) next.capital = draftCapital ? {...draftCapital} : null;
     if (editingId) countries = countries.map(country => country.id === editingId ? next : country);
-    else countries.push(next);
-    const followers = applySuzerain(next, root);
+    else countries = [...countries, next];
+    applySuzerain(next, parent, relationSelect.value === 'tributary');
     const selectedGroups = new Set(Array.from(groupChoices.querySelectorAll('input:checked'), input => input.value));
-    const groupsBefore = updateCountryGroups(next.id, selectedGroups, root, followers);
+    const groupsBefore = window.GroupStore.updateMemberships(new Map([[next.id, selectedGroups]]));
     if (editingId) renderCountries();
     else selectCountry(next.id);
     saveCountries();

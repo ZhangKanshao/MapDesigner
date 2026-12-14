@@ -142,6 +142,8 @@
     await pause();if(cancelled())return [];
     const result=[];
     const enclaveJobs = [];
+    // A timer per country adds several seconds for historical maps with 1000+ realms.
+    let nextYield = Date.now() + 12;
     function appendLabel(country, fitted, area, enclave = false) {
       const boxes=fitted.glyphs?fitted.glyphs.map(g=>labelBox(g.x,g.y,fitted.size,g.angle,g.width,g.height)):[labelBox(fitted.x,fitted.y,fitted.size,fitted.angle,fitted.layout.width,fitted.layout.height)];
       const overlapLimit = fitted.overlapLimit ?? maxGroupOverlap;
@@ -171,7 +173,10 @@
       const fitted=combined&&(!main||combinedSize>=mainSize*.6)?combined:main;
       if(fitted)appendLabel(country,fitted,pieces.reduce((a,p)=>a+p.mass,0));
       if (request.enclaves && enclaveOwners.has(owner)) enclaveJobs.push({country, pieces, mainland:fitted?.pieces || [capitalPiece || pieces[0]]});
-      await pause();
+      if (Date.now() >= nextYield) {
+        await pause();
+        nextYield = Date.now() + 12;
+      }
     }
     // Mainland labels take priority over any extra labels from outlying territories.
     for (const {country, pieces, mainland} of enclaveJobs) {
@@ -196,7 +201,10 @@
             break;
           }
         }
-        await pause();
+        if (Date.now() >= nextYield) {
+          await pause();
+          nextYield = Date.now() + 12;
+        }
       }
     }
     return result;
@@ -274,6 +282,11 @@
     for(let y=1;y<=h;y++)for(let x=1;x<=w;x++){const i=y*ds+x;if(distance[i])distance[i]=Math.min(distance[i],distance[i-1]+1,distance[i-ds]+1,distance[i-ds-1]+Math.SQRT2,distance[i-ds+1]+Math.SQRT2);}
     for(let y=h;y>=1;y--)for(let x=w;x>=1;x--){const i=y*ds+x;if(distance[i])distance[i]=Math.min(distance[i],distance[i+1]+1,distance[i+ds]+1,distance[i+ds-1]+Math.SQRT2,distance[i+ds+1]+Math.SQRT2);}
     const meanX=group.sx/group.mass-originX,meanY=group.sy/group.mass-originY,tiles=new Map();let nearest=null;
+    // Reject far-away labels once per territory, before evaluating all candidate boxes.
+    // Include a full frame of margin for rotated glyphs and outlines.
+    const nearbyLabels = env.obstacles.filter(box =>
+      box.x + box.ex > originX - w - 1 && box.x - box.ex < originX + 2*w + 1 &&
+      box.y + box.ey > originY - h - 1 && box.y - box.ey < originY + 2*h + 1);
     const nearbyGroups = env.groupObstacles.filter(box =>
       box.x + box.ex > originX && box.x - box.ex < originX + w &&
       box.y + box.ey > originY && box.y - box.ey < originY + h);
@@ -312,7 +325,7 @@
     const candidates=elongated||pieces.length>1 ? [0,principal,-Math.PI/2,principal-Math.PI/12,principal+Math.PI/12,-Math.PI/4,Math.PI/4,-Math.PI/3,Math.PI/3,-Math.PI*5/12,Math.PI*5/12] : [0,moderate,-Math.PI/12,Math.PI/12,-Math.PI/6,Math.PI/6,-Math.PI/4,Math.PI/4];
     const angles=[...new Set(candidates.map(normalize))];
     const preferModerateTilt = elongated && !slender && pieces.length === 1;
-    const frame={prefix,w,h,pieces,group,originX,originY,obstacles:env.obstacles,groupObstacles:nearbyGroups,overlapLimit:env.groupOverlapLimit??maxGroupOverlap};let best=null,horizontal=null;
+    const frame={prefix,w,h,pieces,group,originX,originY,obstacles:nearbyLabels,groupObstacles:nearbyGroups,overlapLimit:env.groupOverlapLimit??maxGroupOverlap};let best=null,horizontal=null;
     for(const layout of layouts)for(const angle of angles)for(const center of centers) {
       const c=Math.abs(Math.cos(angle)),s=Math.abs(Math.sin(angle));
       const hi=Math.min(w/(layout.width*c+layout.height*s),h/(layout.width*s+layout.height*c));

@@ -17,6 +17,10 @@
 
 本目录中的地图输入现以本机文件为准。此前从 GitHub 下载的 locations.png 与本机文件不同，已连同原来源说明备份至 `reference-download/`，不应与当前配套定义混用。游戏安装目录未作修改。
 
+## EU5 原版纹理风格
+
+在项目目录用装有 Pillow 和 NumPy 的 Python 运行 `python scripts/prepare_game_textures.py --game eu5 --game-root "D:/Steam/steamapps/common/Europa Universalis V"`。脚本校验游戏地块图与底图一致，根据游戏地貌、材质定义和地面材质缓存生成陆地贴图，并用原版海水贴图的明暗细节生成蓝色海洋贴图。纹理采用偏中性的陆地颜色和较柔和的地形阴影。贴图写入本地的 `output/maps/styles/`，供「地图设置 → 地图风格 → 原版纹理」加载。使用快照时，如果本机缺少贴图，地图会用普通地形图显示。
+
 ## 现今归属
 
 现今归属的局部匹配使用 [Natural Earth 1:1000 万中国视角国界](https://www.naturalearthdata.com/about/disputed-boundaries-policy/) 5.1.1。该矢量数据由 Natural Earth 发布。争议段需另外核对自然资源部[标准地图服务](https://bzdt.tianditu.gov.cn/)。
@@ -62,6 +66,8 @@ uv run --python 3.12 --with numpy --with scipy --with pillow --with pyshp --with
 戈兰高地及缓冲区采用叙利亚领土边界。巴以按中方支持的 1967 年边界为基础校准，加沙、约旦河西岸和东耶路撒冷按巴勒斯坦处理。EU5 耶路撒冷地块的四个完整窗口中，巴勒斯坦面积均超过 83%。德涅斯特河左岸区域按摩尔多瓦领土处理，跨国界的游戏地块仍以面积判断。校准阶段将南千岛群岛、直布罗陀、埃塞奎博、阿卜耶伊等地块交由人工核对。[戈兰高地](https://www.mfa.gov.cn/gjhdq_676201/gj_676203/yz_676205/1206_677100/1206x2_677120/202501/t20250109_11529636.shtml) · [巴以问题](https://www.mfa.gov.cn/web/ziliao_674904/zcwj_674915/202311/t20231129_11189399.shtml) · [摩尔多瓦](https://www.mfa.gov.cn/gjhdq_676201/gj_676203/oz_678770/1206_679498/1207_679510/200107/t20010721_9344865.shtml) · [南千岛](https://www.mfa.gov.cn/fyrbt_673021/202202/t20220211_10641427.shtml) · [埃塞奎博](https://www.mfa.gov.cn/fyrbt_673021/202312/t20231215_11203301.shtml) · [阿卜耶伊](https://www.mfa.gov.cn/web/gjhdq_676201/gjhdqzz_681964/zgzyjz_148230/zwbd_688978/202611/t20261117_12060878.shtml)
 
 2026-11-27 根据 `EU5_今属待核_51地块.mapdesign` 的着色，将 51 个地块的人工指定归属写入 `present-day-country-rules.json` 的 `official`。斜杠分隔的国家按原顺序并列显示。
+
+黑龙江中俄界河段按游戏底图中的主河道逐地块复核。额穆尔、盘古和沾河均有超过 99% 的非主河道地块面积位于中国一侧，归属修正为中国。[黑龙江省边境城镇特色风貌建设规划](https://www.hlj.gov.cn/hlj/yjzj/202212/31506150/files/HLJ202212111919000199831177754.pdf#page=44)
 
 休达和梅利利亚的 EU5 地块覆盖西班牙飞地与周围的摩洛哥陆地，采用两国并列标注以保留飞地归属。[中国领事服务网](https://cs.mfa.gov.cn/ljmdd/oz_652287/xby_654955/)
 

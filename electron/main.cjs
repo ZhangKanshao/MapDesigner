@@ -57,7 +57,7 @@ app.whenReady().then(() => {
   });
   ipcMain.handle('map-files:list', () => projectFiles.listSnapshots());
   ipcMain.handle('map-files:read', (event, name) => projectFiles.readSnapshot(name));
-  ipcMain.handle('map-files:delete', (event, name) => projectFiles.deleteSnapshot(name));
+  ipcMain.handle('map-files:delete', (event, name) => projectFiles.deleteSnapshot(name, target => require('electron').shell.trashItem(target)));
   ipcMain.handle('map-files:rename', (event, request) => projectFiles.renameSnapshot(request));
   ipcMain.handle('map-files:import', (event, request) => projectFiles.importSnapshot(request));
   ipcMain.handle('map-files:directory', async (event, initial) => {

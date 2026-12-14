@@ -11,8 +11,8 @@ ROOT = Path(__file__).resolve().parents[1]
 Image.MAX_IMAGE_PIXELS = None
 
 
-def eu5_height(cache, level=4):
-    info = (cache / 'heightmap.info').read_text()
+def read_eu5_cache_layer(cache, layer, level=4):
+    info = (cache / f'{layer}.info').read_text()
     width, height = map(int, re.search(r'source_resolution=\{\s*(\d+)\s+(\d+)\s*\}', info).groups())
     edge = int(re.search(r'tile_size=(\d+)', info)[1])
     border = int(re.search(r'border_size=(\d+)', info)[1])
@@ -23,9 +23,9 @@ def eu5_height(cache, level=4):
         offset += cols * rows
         cols, rows = cols // 2, rows // 2
     if len(index) < offset + cols * rows:
-        raise ValueError('EU5 height cache is missing tiles at the requested level.')
+        raise ValueError(f'EU5 {layer} cache is missing tiles at the requested level.')
     blocks = np.empty((rows, cols, edge, edge), dtype=np.uint16)
-    with (cache / 'heightmap.bin').open('rb') as source:
+    with (cache / f'{layer}.bin').open('rb') as source:
         for tile, (position, size) in enumerate(index[offset:offset + cols * rows]):
             source.seek(position)
             with Image.open(io.BytesIO(source.read(size))) as image:
@@ -63,7 +63,7 @@ def main():
     selected = set(args.game or ('eu5', 'ck3', 'hoi4', 'vic3'))
     if 'eu5' in selected:
         eu5 = games / 'Europa Universalis V/game/in_game/gfx/terrain2/terrain_cache'
-        save_overlay(hillshade(eu5_height(eu5), 4500, .64), target / 'eu5-relief.png')
+        save_overlay(hillshade(read_eu5_cache_layer(eu5, 'heightmap'), 4500, .64), target / 'eu5-relief.png')
     if 'ck3' in selected:
         ck3 = games / 'Crusader Kings III/game/map_data/heightmap.png'
         with Image.open(ck3) as image:

@@ -60,13 +60,18 @@ function showName(point, level, label, key = '') {
 async function inspectMapPoint() {
   const point = hoverPoint;
   const sequence = ++hoverSequence;
-  if (!point || mapDrag || mapLoading || restoringMapView || !image.naturalWidth) return;
+  if (!point || mapDrag || mapLoading || restoringMapView || !image.naturalWidth) return window.CountryHover.clear();
   const level = window.CountryCapitals?.selected() ? window.MapTemplate.baseLevel : loadedAdminLevel;
   const view = viewport.getBoundingClientRect();
   const bounds = image.getBoundingClientRect();
+  const element = document.elementFromPoint(point.x, point.y);
+  const country = element?.closest('#country-list .country-select');
+  if (country) return window.CountryHover.showCountry(country.closest('li').dataset.countryId, bounds, view);
+  const group = element?.closest('#group-list .group-select');
+  if (group) return window.CountryHover.showGroup(group.closest('li').dataset.groupId, bounds, view);
   if (point.x < view.left || point.x >= view.left + viewport.clientWidth || point.y < view.top || point.y >= view.top + viewport.clientHeight ||
       point.x < bounds.left || point.y < bounds.top || point.x >= bounds.right || point.y >= bounds.bottom ||
-      !surface.contains(document.elementFromPoint(point.x, point.y))) return;
+      !surface.contains(element)) return window.CountryHover.clear();
   const x = Math.floor((point.x - bounds.left) * window.MapTemplate.width / bounds.width);
   const y = Math.floor((point.y - bounds.top) * window.MapTemplate.height / bounds.height);
   try {
@@ -84,6 +89,7 @@ async function inspectMapPoint() {
       else low = mid + 1;
     }
     const id = row[low * 2 + 1];
+    const country = window.CountryHover.show(id, bounds, view);
     const location = metadata.locations[id];
     let item = location;
     if (level !== window.MapTemplate.baseLevel) {
@@ -100,9 +106,15 @@ async function inspectMapPoint() {
         label += `（${caption}：${countries.join('/')}）`;
       }
     }
+    const info = document.getElementById('name-tooltip-owner');
+    info.hidden = !country;
+    if (country) info.textContent = '本图' + adminNames[MapTemplate.baseLevel] + '归属 · ' + (CountryStore.fullName(country) || '未命名国家');
+    window.MapSelection?.hover(id, level);
     showName(point, level, label, item ? item[0] : '');
   } catch {
     if (sequence !== hoverSequence) return;
+    window.CountryHover.clear();
+    document.getElementById('name-tooltip-owner').hidden=true;
     showName(point, level, '名称加载失败，请重新悬停');
   }
 }
@@ -113,18 +125,22 @@ function scheduleNameLookup() {
 }
 
 function trackMapHover(event) {
-  if (event.pointerType === 'touch') return;
+  if (event.pointerType === 'touch' || event.buttons) return;
   hoverPoint = { x: event.clientX, y: event.clientY };
   scheduleNameLookup();
 }
 function endMapHover() {
+  window.CountryHover.clear();
+  window.MapSelection?.hover(null);
   hoverPoint = null;
   clearNameTooltip();
 }
-for (const event of ['pointerenter', 'pointermove', 'pointerup']) viewport.addEventListener(event, trackMapHover);
-for (const event of ['pointerleave', 'pointercancel']) viewport.addEventListener(event, endMapHover);
-viewport.addEventListener('pointerdown', clearNameTooltip);
-viewport.addEventListener('scroll', scheduleNameLookup);
+for (const area of [viewport, document.getElementById('country-panel-scroll'), document.getElementById('group-panel-scroll')]) {
+  for (const event of ['pointerenter', 'pointermove', 'pointerup']) area.addEventListener(event, trackMapHover);
+  for (const event of ['pointerleave', 'pointercancel']) area.addEventListener(event, endMapHover);
+  area.addEventListener('pointerdown', endMapHover, true);
+  area.addEventListener('scroll', scheduleNameLookup);
+}
 adminLevel.addEventListener('change', clearNameTooltip);
-for (const event of ['map-view-change', 'capital-mode-change']) window.addEventListener(event, scheduleNameLookup);
+for (const event of ['map-view-change', 'capital-mode-change', 'countries-changed', 'territories-changed', 'group-labels-changed', 'vassal-depth-changed', 'editor-reset']) window.addEventListener(event, scheduleNameLookup);
 for (const event of ['blur', 'hashchange']) window.addEventListener(event, endMapHover);

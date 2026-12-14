@@ -2,7 +2,7 @@ const { app, ipcMain, safeStorage } = require('electron');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
-const { validate: validateMessages, defaultPrompt, mapContextLimit, customPromptLimit } = require('../src/ai-messages.js');
+const { validate: validateMessages, defaultPrompt, editPrompt, mapContextLimit, customPromptLimit, editContextLimit } = require('../src/ai-messages.js');
 
 function endpointFor(value) {
   let url;
@@ -117,19 +117,22 @@ function register() {
   }));
   ipcMain.handle('ai:chat', async (_event, request) => {
     const messages = validateMessages(request?.messages, true);
-    const { mapContext, customPrompt = '' } = request;
+    const { mapContext, customPrompt = '', editContext } = request;
     if (typeof mapContext !== 'string' || !mapContext || mapContext.length > mapContextLimit) throw new Error('地图上下文无效或过长。');
     if (typeof customPrompt !== 'string' || customPrompt.length > customPromptLimit) throw new Error('自定义提示词无效或过长。');
+    const edit = editContext !== undefined;
+    if (edit && (typeof editContext !== 'string' || !editContext || editContext.length > editContextLimit)) throw new Error('地图编辑查询资料无效或过长。');
     await changes;
     const { activeId, profiles } = await read();
     const profile = profiles.find(item => item.id === activeId);
     if (!profile) throw new Error('请先在 AI 设置中选择要使用的配置。');
     if (request.profileId !== profile.id) throw new Error('当前 AI 配置已切换，请重新打开对话。');
-    const instructions = customPrompt.trim() ? `${defaultPrompt}\n\n用户选用的提示词：\n${customPrompt}` : defaultPrompt;
+    const instructions = [defaultPrompt, customPrompt.trim() && `用户选用的提示词：\n${customPrompt}`, edit && editPrompt].filter(Boolean).join('\n\n');
+    const context = edit ? `${mapContext}\n\n本轮地图编辑查询结果（JSON）：\n${editContext}` : mapContext;
     const outgoing = [
       { role: 'system', content: instructions },
       ...messages.slice(0, -1),
-      { role: 'user', content: `当前地图资料（JSON）：\n${mapContext}\n\n用户问题：\n${messages.at(-1).content}` }
+      { role: 'user', content: `当前地图资料（JSON）：\n${context}\n\n用户问题：\n${messages.at(-1).content}` }
     ];
     return sendChat(profile, outgoing, messages);
   });

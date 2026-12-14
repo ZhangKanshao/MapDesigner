@@ -64,8 +64,8 @@
 [data-theme="dark"] :is(#map-overlay-controls,#map-overlay-status){background:#263443f5;color:#d8e1ec;border-color:#4a5b6c}
 .map-viewport.paint-mode .map-surface{cursor:url('brush-cursor.svg') 3 28,crosshair}
 .map-viewport.erase-mode .map-surface{cursor:url('eraser-cursor.svg') 4 24,cell}
-.map-viewport:is(.pick-country-mode,.group-pick-mode) .map-surface{cursor:crosshair}
-.map-viewport.is-dragging:is(.paint-mode,.erase-mode,.pick-country-mode,.group-pick-mode) .map-surface{cursor:grabbing}
+.map-viewport.group-pick-mode .map-surface{cursor:crosshair}
+.map-viewport.is-dragging:is(.paint-mode,.erase-mode,.group-pick-mode) .map-surface{cursor:grabbing}
 .icon-tool{display:grid;place-items:center;width:35px;height:34px;padding:0}
 .map-tool-button:disabled{opacity:.35;cursor:default}
 .setting-switch-label{display:flex;align-items:center;gap:9px;margin:0 4px;font-size:12px;color:#53677a;white-space:nowrap}

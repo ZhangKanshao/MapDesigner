@@ -13,7 +13,7 @@
   }
   function clear(id){if(picking===id)cancel();window.CountryStore.setCapital(id,null);status.textContent='首都选择已清除。';schedule();}
   function markers(){
-    return window.CountryStore.list().filter(country=>country.capital&&window.MapPainting.ownerOf(country.capital.locationId)===country.id).map(country=>({id:country.id,name:window.CountryStore.fullName(country),...country.capital}));
+    return window.CountryStore.displayList().filter(country=>country.capital&&window.MapPainting.ownerOf(country.capital.locationId)===country.id).map(country=>({id:country.id,name:window.CountryStore.fullName(country),...country.capital}));
   }
   function schedule(){if(!frame)frame=requestAnimationFrame(()=>{frame=0;draw();});}
   function renderTo(ctx,{width:w,height:h,ratio=1,scale=1,offsetX=0,offsetY=0,capitals=markers()}){
@@ -60,7 +60,7 @@
     if(picking&&!window.CountryStore.list().some(country=>country.id===picking))cancel();
     if(event.type==='territories-changed'&&window.CountryStore.list().some(country=>country.capital))window.CountryStore.refresh();schedule();
   });
-  for(const event of ['map-view-change'])window.addEventListener(event,schedule);
+  for(const event of ['map-view-change','vassal-depth-changed'])window.addEventListener(event,schedule);
   viewport.addEventListener('scroll',schedule);image.addEventListener('load',schedule);
   window.CountryCapitals={renderTo,selected:()=>picking,begin,clear,cancel,markers,waitForRender:async()=>{
     const start=performance.now();while(pending||frame){if(performance.now()-start>30000)throw new Error('等待首都标记超时。');await new Promise(resolve=>setTimeout(resolve,20));}

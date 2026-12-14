@@ -10,12 +10,16 @@
   const openChat = byId('open-ai-chat');
   const history = byId('ai-chat-history'), chatStatus = byId('ai-chat-status'), chatModel = byId('ai-chat-model');
   const input = byId('ai-chat-input'), send = byId('send-ai-chat');
+  const modes = byId('ai-chat-mode'), reviewEdit = byId('review-ai-edit');
+  const supported = window.MapTemplate.game === 'eu5';
   const storageKey = `mapdesigner.${window.MapTemplate.key}.ai-chat.v1`;
   let config = { activeId: null, profiles: [] };
-  let messages = [], pending = null, editing = false, connecting = false, projectLoads = 0;
+  let messages = [], pending = null, draft = null, editing = false, connecting = false, projectLoads = 0;
   const activeProfile = () => config.profiles.find(profile => profile.id === config.activeId);
   const selectedProfile = () => config.profiles.find(profile => profile.id === select.value);
   const errorText = error => error.message.replace(/^Error invoking remote method '[^']+': Error: /, '');
+  const editMode = () => supported && modes.querySelector('input:checked')?.value === 'edit';
+  modes.hidden = !supported;
 
   try { messages = AIMessages.validate(JSON.parse(localStorage.getItem(storageKey) || '[]')); } catch {}
 
@@ -79,6 +83,10 @@
   function updateChatControls() {
     const profile = activeProfile();
     input.disabled = send.disabled = !bridge || !profile || connecting || Boolean(pending) || projectLoads > 0;
+    modes.disabled = Boolean(pending) || projectLoads > 0;
+    reviewEdit.hidden = !draft || !editMode();
+    send.textContent = editMode() ? '生成草案' : '发送';
+    input.placeholder = editMode() ? '描述你想推演的世界和要画的国家' : '输入要发送的消息';
     chatModel.textContent = !bridge ? '请在 MapDesigner 桌面版中发送消息。'
       : connecting ? '正在读取 AI 配置…'
       : profile ? `${profile.name} · ${profile.model}` : '请先在首页的 AI 设置中选择连接配置。';
@@ -104,19 +112,41 @@
     history.scrollTop = history.scrollHeight;
   }
   function persist() {
+    window.dispatchEvent(new Event('project-edited'));
     try { localStorage.setItem(storageKey, JSON.stringify(messages)); } catch {}
+  }
+  function reviewDraft() {
+    if (!draft || !dialog.open || projectLoads || pending) return;
+    if (draft.before.revision !== window.MapPainting.revision()) {
+      draft = null;
+      chatStatus.textContent = '地图已更新，请根据当前地图重新生成草案。';
+      updateChatControls();
+      return;
+    }
+    window.AIEditPreview.open(draft, () => {
+      draft = null;
+      const updated = [...messages.slice(0, -1), { ...messages.at(-1), content: messages.at(-1).content + '\n\n已应用整批改动，可使用地图工具栏撤销。' }];
+      try { messages = AIMessages.validate(updated); } catch { /* Preserve the existing history at its size limit. */ }
+      persist();
+      renderHistory();
+      updateChatControls();
+      dialog.close();
+    });
   }
   window.AIChat = {
     capture: () => messages.map(message => ({ ...message })),
     lockProject: () => {
       projectLoads++;
       openChat.disabled = true;
+      draft = pending = null;
+      window.AIEditPreview.close();
       if (dialog.open) dialog.close();
       return () => { openChat.disabled = --projectLoads > 0; updateChatControls(); };
     },
     restore: value => {
       messages = AIMessages.validate(value);
-      pending = null;
+      draft = pending = null;
+      window.AIEditPreview.close();
       input.value = '';
       chatStatus.textContent = '';
       persist();
@@ -144,6 +174,8 @@
     }
   });
   byId('close-ai-chat').addEventListener('click', () => dialog.close());
+  modes.addEventListener('change', () => { chatStatus.textContent = ''; updateChatControls(); });
+  reviewEdit.addEventListener('click', reviewDraft);
   byId('reset-ai-chat').addEventListener('click', () => {
     window.AIChat.restore([]);
     chatStatus.textContent = '对话已重置。';
@@ -153,6 +185,8 @@
     event.preventDefault();
     const profile = activeProfile(), content = input.value.trim();
     if (!bridge || !profile || connecting || pending || projectLoads || !content) return;
+    const edit = editMode();
+    draft = null;
     const outgoing = { role: 'user', content };
     pending = outgoing;
     chatStatus.textContent = '正在整理地图资料…';
@@ -163,10 +197,16 @@
       const customPrompt = window.AIPrompts.content();
       const mapContext = await window.AIMapContext.build(request);
       if (pending !== outgoing || projectLoads) return;
-      chatStatus.textContent = '等待回复…';
-      const reply = await bridge.chat({ profileId: profile.id, messages: request, mapContext, customPrompt });
-      if (pending !== outgoing) return;
-      messages = AIMessages.validate([...request, { role: 'assistant', content: reply }]);
+      const common = { profileId: profile.id, messages: request, mapContext, customPrompt };
+      chatStatus.textContent = edit ? '正在推演版图、查询底图…' : '等待回复…';
+      const reply = edit ? await window.AIMapEdit.propose({
+        messages: request,
+        request: editContext => bridge.chat({ ...common, editContext }),
+        isCurrent: () => pending === outgoing && !projectLoads
+      }) : { message: await bridge.chat(common) };
+      if (pending !== outgoing || !reply) return;
+      messages = AIMessages.validate([...request, { role: 'assistant', content: reply.message }]);
+      draft = reply.plan || null;
       persist();
       input.value = '';
       chatStatus.textContent = '';
@@ -177,7 +217,8 @@
         pending = null;
         renderHistory();
         updateChatControls();
-        if (dialog.open) input.focus();
+        if (draft && dialog.open) reviewDraft();
+        else if (dialog.open) input.focus();
       }
     }
   });

@@ -27,6 +27,7 @@
   <script src="src/groups.js" defer></script>
   <script src="src/vector-map.js" defer></script>
   <script src="src/painting.js" defer></script>
+  <script src="src/country-hover.js" defer></script>
   <script src="src/country-capitals.js" defer></script>
   <script src="src/country-label-layout.js" defer></script>
   <script src="src/country-labels.js" defer></script>
@@ -34,15 +35,24 @@
   <script src="src/ai-messages.js" defer></script>
   <script src="src/ai-prompts.js" defer></script>
   <script src="src/ai-map-context.js" defer></script>
+  <script src="src/ai-edit-geography.js" defer></script>
+  <script src="src/ai-map-edit.js" defer></script>
+  <script src="src/ai-edit-preview.js" defer></script>
   <script src="src/ai.js" defer></script>
+  <link rel="stylesheet" href="src/workspace.css">
+  <script src="src/selection.js" defer></script>
+  <script src="src/label-editor.js" defer></script>
+  <script src="src/workspace.js" defer></script>
   <script src="src/save-load.js" defer></script>
+  <script src="src/scenarios.js" defer></script>
 </head>
 <body>
   <main>
     <header class="topbar"><nav id="breadcrumb" aria-label="页面路径"></nav></header>
     <section id="home" class="page">
       <div class="home-actions">
-        <button id="create-map" class="home-action"><span class="home-action-icon" aria-hidden="true">＋</span><div class="home-action-copy"><h3>创建地图</h3><p>选择空白底图，开始新的地图</p></div></button>
+        <button id="resume-project" class="home-action" hidden><span class="home-action-icon">↪</span><div class="home-action-copy"><h3>继续编辑</h3><p></p></div></button>
+        <button id="create-map" class="home-action"><span class="home-action-icon" aria-hidden="true">＋</span><div class="home-action-copy"><h3>创建地图</h3><p>选择空白底图或历史剧本</p></div></button>
         <button id="open-snapshot" class="home-action"><span class="home-action-icon" aria-hidden="true">▤</span><div class="home-action-copy"><h3>加载地图</h3><p>从默认文件夹加载 snapshot</p></div></button>
         <button id="import-snapshot" class="home-action"><span class="home-action-icon" aria-hidden="true">↓</span><div class="home-action-copy"><h3>导入地图</h3><p>将 snapshot 复制到默认文件夹</p></div></button>
         <button id="open-settings" class="home-action"><span class="home-action-icon" aria-hidden="true">⚙</span><div class="home-action-copy"><h3>设置</h3><p>快捷键、文件路径与程序外观</p></div></button>
@@ -117,7 +127,11 @@
     </section>
     <section id="templates" class="page" hidden>
       <h1>选择底图</h1>
-      <div class="template-grid">
+      <div class="template-options" role="group" aria-label="创建方式">
+        <button id="show-blank" aria-controls="blank-templates" aria-pressed="true">空白底图</button>
+        <button id="show-scenarios" aria-controls="scenario-library" aria-pressed="false">历史剧本</button>
+      </div>
+      <div class="template-grid" id="blank-templates">
       <button class="template-card" id="choose-ck3"><div class="template-image ck3-preview" aria-hidden="true"></div><div class="template-copy"><h2>Crusader Kings III</h2></div></button>
       <button class="template-card" id="choose-eu5">
         <div class="template-image" aria-hidden="true"></div>
@@ -126,9 +140,13 @@
       <button class="template-card" id="choose-vic3"><div class="template-image vic3-preview" aria-hidden="true"></div><div class="template-copy"><h2>Victoria III</h2></div></button>
       <button class="template-card" id="choose-hoi4"><div class="template-image hoi4-preview" aria-hidden="true"></div><div class="template-copy"><h2>Hearts of Iron IV</h2></div></button>
       </div>
+      <div id="scenario-library" hidden>
+        <p id="scenario-status" role="status"></p>
+        <div id="scenario-grid"></div>
+      </div>
     </section>
     <section id="map" class="map-page" hidden>
-      <div class="map-toolbar"><div><button class="text-button" id="back-templates">← 选择底图</button><span class="toolbar-divider"></span><strong>Europa Universalis V</strong><span class="subtle">地图编辑</span></div><div class="map-toolbar-actions"><button id="open-ai-chat" type="button" class="map-tool-button icon-tool" aria-label="AI 对话" title="AI 对话"><svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9l-5 3v-3a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM7 9h10M7 13h7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button id="open-map-settings" class="map-tool-button icon-tool" aria-label="当前地图设置" title="当前地图设置"><svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><polygon points="18.837,9.168 19.288,10.715 21.651,10.298 21.651,13.702 19.288,13.285 18.837,14.832 18.062,16.244 20.028,17.621 17.621,20.028 16.244,18.062 14.832,18.837 13.285,19.288 13.702,21.651 10.298,21.651 10.715,19.288 9.168,18.837 7.756,18.062 6.379,20.028 3.972,17.621 5.938,16.244 5.163,14.832 4.712,13.285 2.349,13.702 2.349,10.298 4.712,10.715 5.163,9.168 5.938,7.756 3.972,6.379 6.379,3.972 7.756,5.938 9.168,5.163 10.715,4.712 10.298,2.349 13.702,2.349 13.285,4.712 14.832,5.163 16.244,5.938 17.621,3.972 20.028,6.379 18.062,7.756" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button></div></div>
+      <div class="map-toolbar"><div><a class="text-button" id="map-home" href="#home">首页</a><button class="text-button" id="back-templates">← 选择底图</button><span class="toolbar-divider"></span><strong>Europa Universalis V</strong><span id="project-title"></span><span id="draft-status" role="status"></span></div><div class="map-toolbar-actions"><button id="find-place" class="map-tool-button" title="查找地名、国家或集团 (Ctrl+F)">查找</button><button id="focus-map" class="map-tool-button" title="切换专注绘图 (F8)">专注</button><button id="open-ai-chat" type="button" class="map-tool-button icon-tool" aria-label="AI 对话" title="AI 对话"><svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9l-5 3v-3a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM7 9h10M7 13h7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button id="open-map-settings" class="map-tool-button icon-tool" aria-label="当前地图设置" title="当前地图设置"><svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><polygon points="18.837,9.168 19.288,10.715 21.651,10.298 21.651,13.702 19.288,13.285 18.837,14.832 18.062,16.244 20.028,17.621 17.621,20.028 16.244,18.062 14.832,18.837 13.285,19.288 13.702,21.651 10.298,21.651 10.715,19.288 9.168,18.837 7.756,18.062 6.379,20.028 3.972,17.621 5.938,16.244 5.163,14.832 4.712,13.285 2.349,13.702 2.349,10.298 4.712,10.715 5.163,9.168 5.938,7.756 3.972,6.379 6.379,3.972 7.756,5.938 9.168,5.163 10.715,4.712 10.298,2.349 13.702,2.349 13.285,4.712 14.832,5.163 16.244,5.938 17.621,3.972 20.028,6.379 18.062,7.756" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button></div></div>
       <div class="map-tools" role="toolbar" aria-label="地图显示工具">
         <div class="toolbar-group granularity-controls"><label class="admin-control" for="admin-level">粒度<select id="admin-level"><option value="location">地块</option><option value="province">省份</option><option value="area">区域</option><option value="region">地区</option><option value="subcontinent">次大陆</option><option value="continent">大洲</option></select></label></div>
         <div class="toolbar-group settings-group" role="group" aria-label="地图外观">
@@ -139,14 +157,16 @@
         </div>
         <div class="toolbar-group operations-group" role="group" aria-label="地图操作">
           <span class="toolbar-group-label">操作</span>
-          <button id="pick-country" type="button" class="map-tool-button icon-tool" aria-pressed="false" aria-label="选择国家" title="选择国家"><svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 2v6m0 8v6M2 12h6m8 0h6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="12" cy="12" r="1" fill="currentColor"/></svg></button>
           <button id="erase-map" class="map-tool-button icon-tool" aria-pressed="false" aria-label="擦除" title="擦除"><svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="m14 3 7 7-10 11H6l-4-4zM7 12l7 7M11 21h11" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
           <button id="undo-map" class="map-tool-button icon-tool" aria-label="撤销" title="撤销上一步" disabled><svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 1 8M4 4v6h6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <button id="redo-map" class="map-tool-button icon-tool" aria-label="重做" title="重做" disabled><svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0-2 8M20 4v6h-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
           <button id="open-map-overlay" type="button" class="map-tool-button icon-tool" aria-label="打开参考图片" title="打开参考图片"><svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19V6a2 2 0 0 1 2-2h4l2 3h7a2 2 0 0 1 2 2v2M3 19l3-8h16l-3 8z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg></button>
           <input id="map-overlay-file" type="file" accept=".png,.jpg,.jpeg,.webp,.bmp,.gif" hidden>
           <button id="save-map" class="map-tool-button icon-tool" aria-label="保存" title="保存 snapshot / PNG"><svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h13l4 4v14H3V3zM7 3v6h10V3M7 21v-8h10v8M14 5v2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         </div>
-        <span id="paint-status" role="status"></span>
+        <button id="select-plots" class="map-tool-button" aria-pressed="false" title="单击多选或拖动框选，Shift 可临时多选">选区</button>
+        <button id="edit-labels" class="map-tool-button" aria-pressed="false">调整标注</button>
+        <button id="edit-options" class="map-tool-button" aria-expanded="false" title="着色保护、荒地和历史记录">更多</button>
       </div>
       <div class="map-stage" id="map-stage">
         <div class="map-lists">
@@ -182,7 +202,43 @@
         <div class="map-viewport" id="map-viewport" tabindex="0" aria-label="地图视口，按住鼠标左键拖动地图，或使用滚动条查看">
           <div class="map-surface" id="map-surface"><img id="basemap" alt="Europa Universalis V 地图：水域、荒地、地块及行政边界" draggable="false"></div>
         </div>
+        <div id="select-rect" hidden></div>
+        <section id="workspace-panel" class="work-panel" hidden>
+          <button class="dialog-close" type="button" id="close-panel" aria-label="关闭面板">×</button>
+          <div id="search-panel" hidden>
+            <h3>查找并定位</h3><input id="place-query" type="search" placeholder="地名、国家或集团" aria-label="查找地名、国家或集团">
+            <div id="place-results"></div>
+          </div>
+          <div id="options-panel" hidden>
+            <h3>绘图选项</h3>
+            <label><input id="only-empty" type="checkbox"> 只填空白</label>
+            <label>锁定领土<select id="locked-countries" multiple size="4" aria-label="锁定国家"></select></label>
+            <small>按 Ctrl 多选或取消。锁定后，手绘和 AI 均不能更改该国领土。</small>
+            <button id="clear-waste" class="map-tool-button">清除已绘荒地</button>
+            <h3>操作历史</h3><ol id="edit-history"></ol>
+          </div>
+          <div id="labels-panel" hidden>
+            <h3>调整标注</h3><select id="label-list" aria-label="选择标注"></select>
+            <small>在地图上拖动名称，也可从列表选取。修改后位置锁定。</small>
+            <fieldset id="label-fields">
+              <label>字号 <input type="number" id="label-size" min="1" max="4096" step="1"></label>
+              <label>角度 ° <input type="number" id="label-angle" min="-180" max="180"></label>
+              <label>字距 em <input type="number" id="label-spacing" step="0.05" min="-0.2" max="3"></label>
+              <label>每行字数 <input type="number" id="label-wrap" min="0" max="100"></label>
+              <label><input type="checkbox" id="label-hidden"> 隐藏此名称</label>
+              <button id="label-reset" class="map-tool-button">恢复自动排版</button>
+            </fieldset>
+          </div>
+        </section>
+        <div id="selection-bar" class="work-panel" hidden><span id="selection-info"></span>
+          <select id="selection-owner" aria-label="分配给国家"></select>
+          <button class="map-tool-button" id="assign-selection">分配</button>
+          <button class="map-tool-button" id="capital-selection">设为首都</button>
+          <button class="map-tool-button" id="clear-selection">取消</button>
+        </div>
         <canvas id="paint-layer" aria-hidden="true"></canvas>
+        <canvas id="country-hover-layer" aria-hidden="true" hidden></canvas>
+        <canvas id="selection-layer" aria-hidden="true"></canvas>
         <canvas id="country-name-layer" aria-hidden="true"></canvas>
         <div id="map-overlay-layer" hidden aria-hidden="true"><img id="map-overlay-image" alt="" draggable="false"></div>
         <canvas id="capital-layer" aria-hidden="true"></canvas>
@@ -212,7 +268,7 @@
         </div>
         <p id="map-overlay-status" role="status" hidden></p>
         <div id="map-message" class="map-message" role="status">正在加载完整底图…</div>
-        <div id="name-tooltip" class="name-tooltip" role="tooltip" hidden><span id="name-tooltip-level"></span><strong id="name-tooltip-label"></strong></div>
+        <div id="name-tooltip" class="name-tooltip" role="tooltip" hidden><span id="name-tooltip-level"></span><strong id="name-tooltip-label"></strong><small id="name-tooltip-owner" hidden></small></div>
         <div class="zoom-control" aria-label="地图缩放">
           <button id="zoom-out" aria-label="缩小 5%" title="缩小 5%">−</button>
           <input id="map-zoom" type="range" min="100" max="2000" step="5" value="100" aria-label="地图缩放比例" aria-valuetext="100%">
@@ -220,7 +276,7 @@
           <output id="zoom-value" for="map-zoom">100%</output>
         </div>
       </div>
-      <footer class="map-footer"><div class="legend"><span><i class="water"></i>海洋 / 河流</span><span><i class="wasteland"></i>荒地</span><span><i class="land"></i>地块</span><span id="location-legend"><i class="boundary"></i>Location 分界</span><span id="admin-legend" hidden><i class="admin-boundary"></i><span id="admin-legend-label">行政区划分界</span></span></div><span>单击着色 · 拖动平移</span></footer>
+      <footer class="map-footer"><div class="legend"><span><i class="water"></i>海洋 / 河流</span><span><i class="wasteland"></i>荒地</span><span><i class="land"></i>地块</span><span id="location-legend"><i class="boundary"></i>Location 分界</span><span id="admin-legend" hidden><i class="admin-boundary"></i><span id="admin-legend-label">行政区划分界</span></span></div><span id="active-tool"></span><span id="paint-status" role="status"></span><span>Ctrl 连刷 · Shift 多选 · 拖动平移</span></footer>
     </section>
   </main>
   <dialog id="ai-chat-dialog" aria-labelledby="ai-chat-title">
@@ -230,14 +286,38 @@
         <div class="ai-chat-actions"><button id="reset-ai-chat" type="button" class="map-tool-button">重置对话</button><button id="close-ai-chat" type="button" class="dialog-close" aria-label="关闭 AI 对话">×</button></div>
       </div>
       <p id="ai-chat-model" class="settings-help"></p>
+      <fieldset id="ai-chat-mode" class="ai-chat-mode" hidden>
+        <legend class="visually-hidden">AI 模式</legend>
+        <label><input type="radio" name="ai-chat-mode" value="chat" checked>对话</label>
+        <label><input type="radio" name="ai-chat-mode" value="edit">编辑地图</label>
+      </fieldset>
       <div class="ai-chat-prompts"><label for="ai-prompt-select">提示词</label><select id="ai-prompt-select"></select><button id="open-ai-prompts" type="button" class="map-tool-button">管理提示词</button></div>
       <p class="settings-help ai-map-context-note">每次发送会附上当前地图资料。自定义提示词可与默认地图约束一起使用。</p>
       <div id="ai-chat-history" role="log" aria-label="当前地图的对话历史" tabindex="0"></div>
       <form id="ai-chat-form">
         <label class="country-field" for="ai-chat-input">消息</label>
         <textarea id="ai-chat-input" maxlength="12000" rows="3" placeholder="输入要发送的消息"></textarea>
-        <div class="ai-compose-actions"><p id="ai-chat-status" role="status"></p><button id="send-ai-chat" type="submit" class="primary">发送</button></div>
+        <div class="ai-compose-actions"><p id="ai-chat-status" role="status"></p><button id="review-ai-edit" type="button" class="map-tool-button" hidden>查看草案</button><button id="send-ai-chat" type="submit" class="primary">发送</button></div>
       </form>
+    </div>
+  </dialog>
+  <dialog id="ai-edit-preview" aria-labelledby="ai-edit-preview-title">
+    <div class="ai-edit-preview-content">
+      <div class="country-dialog-heading"><h2 id="ai-edit-preview-title">地图改动预览</h2><button id="close-ai-edit-preview" type="button" class="dialog-close" aria-label="返回 AI 对话">×</button></div>
+      <p id="ai-edit-preview-summary"></p>
+      <details id="ai-edit-assumptions" open hidden><summary>推演假设与范围</summary><ul id="ai-edit-assumptions-list"></ul></details>
+      <div class="ai-edit-review">
+        <div class="ai-edit-map">
+          <div class="ai-edit-map-options">
+            <label for="ai-edit-focus">地图范围</label><select id="ai-edit-focus"></select>
+          </div>
+          <canvas id="ai-edit-canvas" aria-label="着色和首都的改动预览"></canvas>
+          <div class="ai-edit-legend"><span>蓝线 · 新着色</span><span>橙线 · 领土移交</span><span>★ · 首都</span></div>
+        </div>
+        <div id="ai-edit-change-list" tabindex="0" aria-label="拟修改的国家"></div>
+      </div>
+      <p id="ai-edit-warnings" role="status" hidden></p>
+      <div class="ai-edit-actions"><p id="ai-edit-status" role="status"></p><button id="cancel-ai-edit-preview" class="map-tool-button" type="button">返回对话</button><button id="apply-ai-edit" class="primary" type="button">应用整批改动</button></div>
     </div>
   </dialog>
   <dialog id="ai-prompts-dialog" aria-labelledby="ai-prompts-title">
@@ -262,11 +342,16 @@
       </header>
       <div class="map-settings-body dialog-scroll">
       <div class="map-color-row"><label for="map-style">地图风格</label><select id="map-style"></select></div>
+      <div id="texture-brightness-row" class="map-color-row" hidden><label for="texture-brightness">纹理亮度</label><div class="map-opacity-control"><input id="texture-brightness" type="range" min="50" max="200" step="5" value="135"><output id="texture-brightness-value" for="texture-brightness">135%</output></div></div>
       <div id="map-color-fields"></div>
       <div class="map-color-row"><label for="group-border-opacity">集团边界不透明度</label><div class="map-opacity-control"><input id="group-border-opacity" type="range" min="0" max="100" step="1" value="75"><output id="group-border-opacity-value" for="group-border-opacity">75%</output></div></div>
       <section class="map-settings-section" aria-labelledby="vassal-settings-title">
         <h3 id="vassal-settings-title">宗主-附庸</h3>
-        <p class="settings-help">在国家列表把国名拖到另一国名上，即可设为对方的附庸。对方已有宗主时，直接归最上层宗主。把附庸拖出列表即可解除，拖到行间可排序。也可在「国家信息」中修改宗主国。</p>
+        <p class="settings-help">在国家列表把国名拖到另一国名上，即可设为对方的附庸。附庸也能拥有附庸。拖出列表可独立，拖到行间可排序，下级关系保留。悬停时高亮本国和所有下级的外边界，虚线只连接直属宗主和直属附庸。</p>
+        <div class="map-color-row"><label for="tributaries-as-vassals">朝贡国按附庸显示</label><button id="tributaries-as-vassals" type="button" class="setting-switch" role="switch" aria-label="朝贡国按附庸显示" aria-checked="false" aria-describedby="tribute-display-help"><span class="switch-thumb"></span></button></div>
+        <p class="settings-help" id="tribute-display-help">关闭时，朝贡国按独立国家显示，其直属附庸从第 1 级算起。</p>
+        <div class="map-color-row"><label for="vassal-depth">附庸显示层级</label><select id="vassal-depth" aria-describedby="vassal-depth-help"></select></div>
+        <p class="settings-help" id="vassal-depth-help">第 1 级是最高宗主国的直属附庸。更深层的领土并入最近的可见宗主国显示，隐藏其政治边界、国名和首都。实际归属和国家列表保持不变。</p>
         <div class="map-color-row"><label for="vassal-color-mode">附庸着色设置</label><select id="vassal-color-mode"><option value="free">自由着色</option><option value="same">宗主同色</option><option value="lighter">近似颜色</option></select></div>
       </section>
       <section class="map-settings-section" aria-labelledby="country-label-settings-title">
@@ -306,6 +391,8 @@
         <legend>成员国家</legend>
         <div id="group-members"></div>
       </fieldset>
+      <label class="country-field" for="group-leader">集团领袖 <span>选填</span></label>
+      <select id="group-leader"></select>
       <p id="group-error" class="field-error" role="alert" hidden></p>
       <div class="country-dialog-footer">
         <button id="delete-group" class="delete-country" type="button" hidden>删除集团</button>
@@ -324,8 +411,16 @@
       <p class="field-error" id="country-name-error" role="alert" hidden></p>
       <label class="country-field" for="country-description">介绍 <span>选填</span></label>
       <textarea id="country-description" rows="3" maxlength="2000" placeholder="写下这个国家的介绍"></textarea>
-      <label class="country-field" for="country-suzerain">宗主国</label>
-      <select id="country-suzerain" aria-describedby="country-suzerain-error"></select>
+      <div class="country-name-fields">
+        <div><label class="country-field" for="country-suzerain">直属宗主国</label>
+          <select id="country-suzerain" aria-describedby="country-suzerain-error"></select></div>
+        <div><label class="country-field" for="country-relation">关系类型</label>
+          <select id="country-relation" disabled>
+            <option value="" disabled hidden>无</option>
+            <option value="vassal">普通附庸</option>
+            <option value="tributary">朝贡</option>
+          </select></div>
+      </div>
       <p class="field-error" id="country-suzerain-error" role="alert" hidden></p>
       <fieldset id="country-groups-field">
         <legend>所属集团</legend>
@@ -360,7 +455,8 @@
       <div class="country-dialog-heading"><h2 id="load-dialog-title">加载地图</h2><button id="close-load-dialog" class="dialog-close" aria-label="关闭加载地图">×</button></div>
       <p id="snapshot-folder" class="snapshot-folder"></p>
       <p id="snapshot-library-status" role="status"></p>
-      <div id="snapshot-library"></div>
+      <div class="library-tools"><input id="library-query" type="search" placeholder="搜索文件名" aria-label="搜索文件名"><select id="library-sort" aria-label="排列方式"><option value="date">最近更新</option><option value="name">按名称</option><option value="size">按大小</option></select></div>
+      <div id="draft-list" hidden></div><div id="snapshot-library"></div>
       <div class="country-dialog-footer centered-dialog-actions"><button id="load-selected-snapshot" class="primary" disabled>加载</button><button id="delete-selected-snapshot" class="map-tool-button" disabled>删除</button></div>
     </div>
   </dialog>
@@ -368,6 +464,10 @@
     <form id="save-form" class="dialog-scroll" novalidate>
       <div class="country-dialog-heading"><div><span class="eyebrow">SAVE YOUR WORLD</span><h2 id="save-dialog-title">保存地图</h2></div><button type="button" id="close-save-dialog" class="dialog-close" aria-label="关闭保存">×</button></div>
       <div class="save-types" role="group" aria-label="保存类型"><label><input type="radio" name="save-type" value="snapshot" checked>Snapshot</label><label><input type="radio" name="save-type" value="png">PNG</label></div>
+      <div class="save-options">
+        <label id="overwrite-row"><input type="checkbox" id="overwrite-original"><span id="overwrite-label">覆盖原 Snapshot</span></label>
+        <label id="share-row"><input type="checkbox" id="share-copy"> 导出分享副本（不含 AI 对话和提示词引用）</label>
+      </div>
       <p id="save-type-description" class="save-description">保存国家、领土和视图设置，下次可加载并继续编辑。</p>
       <label class="country-field" for="save-name">名称</label><div class="save-name-row"><input id="save-name" type="text" maxlength="160" autocomplete="off" required><span id="save-extension">.mapdesign</span></div>
       <label class="country-field" for="save-directory">保存文件夹</label><div class="save-path-row"><input id="save-directory" type="text" autocomplete="off" placeholder="选择或填写完整文件夹路径" required><button id="choose-save-directory" type="button" class="map-tool-button">选择…</button></div>
@@ -375,5 +475,7 @@
       <div class="country-dialog-footer centered-dialog-actions"><button id="confirm-save" type="submit" class="primary">保存 snapshot</button></div>
     </form>
   </dialog>
+<dialog id="delete-project" class="work-panel"><h3>删除快照</h3><p></p><form method="dialog"><button value="cancel" class="map-tool-button">取消</button> <button value="delete" class="map-tool-button">确认删除</button></form></dialog>
+  <dialog id="replace-project"  class="work-panel"><h3>当前地图有未保存的修改</h3><p>可以先保存快照，或保留本地恢复稿后继续。</p><form method="dialog"><button value="cancel" class="map-tool-button">取消</button> <button value="save" class="map-tool-button">先去保存</button> <button value="keep" class="map-tool-button">保留恢复稿并继续</button></form></dialog>
 </body>
 </html>

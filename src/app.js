@@ -52,7 +52,11 @@ async function loadAdminMap(level) {
     loadedAdminLevel = level;
     loadedBoundariesHidden = hideBorders;
     loadedBoundaryDisplay = nextDisplay;
+    const changed = loadedAdminLevel !== image.dataset.level || loadedBoundaryDisplay !== image.dataset.display;
+    image.dataset.level = loadedAdminLevel;
+    image.dataset.display = loadedBoundaryDisplay;
     image.src = nextImage.src;
+    if (changed && !restoringMapView && !document.getElementById('map').hidden) window.dispatchEvent(new Event('project-edited'));
     updateBoundaryControls();
     message.hidden = true;
     return true;
@@ -83,6 +87,7 @@ let imageWidth = 0;
 let imageHeight = 0;
 let zoomPercent = 100;
 let mapDrag = null;
+const dragThreshold = 4;
 
 function stopMapDrag() {
   const pointerId = mapDrag?.pointerId;
@@ -96,7 +101,7 @@ function stopMapDrag() {
 surface.addEventListener('pointerdown', event => {
   if (event.button !== 0 || !event.isPrimary || !image.naturalWidth) return;
   stopMapDrag();
-  mapDrag = { pointerId: event.pointerId, x: event.clientX, y: event.clientY,
+  mapDrag = { pointerId: event.pointerId, started: event.timeStamp, x: event.clientX, y: event.clientY,
     left: viewport.scrollLeft, top: viewport.scrollTop, moved: false };
   viewport.setPointerCapture(event.pointerId);
   viewport.classList.add('is-dragging');
@@ -106,7 +111,7 @@ surface.addEventListener('pointerdown', event => {
 viewport.addEventListener('pointermove', event => {
   if (!mapDrag || event.pointerId !== mapDrag.pointerId) return;
   if (event.pointerType === 'mouse' && !(event.buttons & 1)) { stopMapDrag(); return; }
-  if (Math.hypot(event.clientX - mapDrag.x, event.clientY - mapDrag.y) > 4) mapDrag.moved = true;
+  if (Math.hypot(event.clientX - mapDrag.x, event.clientY - mapDrag.y) > dragThreshold) mapDrag.moved = true;
   if (!mapDrag.moved) return;
   viewport.scrollLeft = mapDrag.left - (event.clientX - mapDrag.x);
   viewport.scrollTop = mapDrag.top - (event.clientY - mapDrag.y);
@@ -114,9 +119,11 @@ viewport.addEventListener('pointermove', event => {
 for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
   viewport.addEventListener(type, event => {
     if (mapDrag?.pointerId !== event.pointerId) return;
-    const click = type === 'pointerup' && !mapDrag.moved;
+    const click = type === 'pointerup' && !mapDrag.moved &&
+      Math.hypot(event.clientX - mapDrag.x, event.clientY - mapDrag.y) <= dragThreshold;
+    const duration = event.timeStamp - mapDrag.started;
     stopMapDrag();
-    if (click) window.dispatchEvent(new CustomEvent('map-click', { detail: { x: event.clientX, y: event.clientY } }));
+    if (click) window.dispatchEvent(new CustomEvent('map-click', { detail: { x: event.clientX, y: event.clientY, duration } }));
   });
 }
 window.addEventListener('blur', stopMapDrag);
@@ -157,10 +164,12 @@ const labels = { home: '首页', templates: '创建地图', map: window.MapTempl
 
 function renderBreadcrumb(page) {
   const breadcrumb = document.getElementById('breadcrumb');
-  const entries = [{ label: '首页', route: 'home', id: 'nav-home' }];
+  const homeLink = document.querySelector('#map .map-toolbar a');
+  homeLink.id = page === 'map' ? 'nav-home' : 'map-home';
+  const entries = [{ label: '首页', route: 'home', id: page === 'map' ? null : 'nav-home' }];
   if (page === 'settings') entries.push({ label: '设置', route: 'settings' });
   else if (page !== 'home') {
-    entries.push({ label: '创建地图', route: 'templates', id: 'nav-create' });
+    entries.push({ label: '创建地图', route: 'templates', id: page === 'map' ? null : 'nav-create' });
     if (page === 'map') entries.push({ label: window.MapTemplate.label, route: 'map' });
   }
   breadcrumb.replaceChildren();

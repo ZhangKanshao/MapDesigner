@@ -39,16 +39,16 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
       // A long list scrolls while the pointer is held at its lower edge.
       await page.evaluate(() => {
         window.CountryStore.restore(Array.from({ length: 35 }, (_, i) => ({ id: `long-${i}`, name: `长列表 ${i}`, description: '', color: '#' + (0x345600 + i).toString(16) })));
-        document.querySelector('.country-panel-scroll').scrollTop = 0;
+        document.querySelector('#country-panel-scroll').scrollTop = 0;
       });
       const start = await chip('long-0').boundingBox();
-      const panel = await page.locator('.country-panel-scroll').boundingBox();
+      const panel = await page.locator('#country-panel-scroll').boundingBox();
       await page.mouse.move(start.x + 30, start.y + start.height / 2);
       await page.mouse.down();
       await page.mouse.move(start.x + 35, start.y + start.height / 2 + 8, { steps: 3 });
       await page.mouse.move(panel.x + panel.width / 2, panel.y + panel.height - 4, { steps: 12 });
       await page.waitForTimeout(650);
-      assert.ok(await page.locator('.country-panel-scroll').evaluate(e => e.scrollTop > 60));
+      assert.ok(await page.locator('#country-panel-scroll').evaluate(e => e.scrollTop > 60));
       await page.mouse.move(panel.x + panel.width / 2 + 1, panel.y + panel.height - 5);
       await page.mouse.up();
       assert.notEqual((await order())[0], 'long-0');
