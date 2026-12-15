@@ -6,7 +6,26 @@ const root = path.resolve(__dirname, '..');
 function defaults() {
   return require('./global-settings.cjs').read().files;
 }
-async function saveFile(request) {
+// Enough for the largest template (16384 × 8192 RGBA) even with incompressible
+// pixels, scanline filters, DEFLATE overhead and PNG chunk headers.
+const maxPngSize = 544 * 1024 * 1024;
+async function* pngBytes(source, size) {
+  let received = 0;
+  const signature = Buffer.alloc(8), end = Buffer.alloc(12);
+  for await (const chunk of source) {
+    if (!(chunk instanceof Uint8Array) || !chunk.length || received + chunk.length > size) {
+      throw new Error('PNG 数据块无效。');
+    }
+    if (received < signature.length) signature.set(chunk.subarray(0, signature.length - received), received);
+    const start = size - end.length;
+    if (received + chunk.length > start) end.set(chunk.subarray(Math.max(0, start - received)), Math.max(0, received - start));
+    received += chunk.length;
+    yield chunk;
+  }
+  if (received !== size || signature.toString('hex') !== '89504e470d0a1a0a' ||
+      end.toString('hex') !== '0000000049454e44ae426082') throw new Error('PNG 图片数据无效或不完整。');
+}
+async function saveFile(request, pngSource) {
   if (!request || !['snapshot', 'png'].includes(request.type)) throw new Error('未知的保存格式。');
   const name = typeof request.name === 'string' ? request.name.trim() : '';
   if (!name || name.length > 160 || /[<>:"/\\|?*\x00-\x1f]/.test(name) || /[. ]$/.test(name) || /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(name)) throw new Error('名称包含无效字符，请修改。');
@@ -22,9 +41,9 @@ async function saveFile(request) {
     if (snapshot.format !== 'MapDesignerSnapshot' || snapshot.formatVersion !== 1) throw new Error('快照格式无效。');
     bytes = Buffer.from(request.text, 'utf8');
   } else {
-    if (typeof request.base64 !== 'string' || request.base64.length > 90 * 1024 * 1024) throw new Error('图片数据无效或过大。');
-    bytes = Buffer.from(request.base64, 'base64');
-    if (bytes.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a') throw new Error('PNG 图片数据无效。');
+    if (!pngSource || !Number.isSafeInteger(request.size) || request.size < 57) throw new Error('PNG 图片数据无效。');
+    if (request.size > maxPngSize) throw new Error('PNG 文件超过整图导出大小上限。');
+    bytes = pngBytes(pngSource, request.size);
   }
   await fs.mkdir(directory, { recursive: true });
   try {

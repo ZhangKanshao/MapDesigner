@@ -1,10 +1,24 @@
 const { app, BrowserWindow, Menu, ipcMain, dialog } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs/promises');
+const { on } = require('node:events');
 const projectFiles = require('../scripts/project-files.cjs');
 const globalSettings = require('../scripts/global-settings.cjs');
 const templateFiles=require('../scripts/template-files.cjs');
 const pendingTemplates=new Map();
+
+// Pull one block at a time. A closed renderer ends the iterator, so an
+// interrupted export fails the length check before replacing the destination.
+async function* readPNG(port, messages, size) {
+  for (let offset = 0; offset < size;) {
+    const length = Math.min(size - offset, 4 * 1024 * 1024);
+    port.postMessage({ offset, length });
+    const { done, value } = await messages.next();
+    if (done || value[0].data?.byteLength !== length) throw new Error('PNG 传输中断，请重新保存。');
+    yield value[0].data;
+    offset += length;
+  }
+}
 if (process.env.MAPDESIGNER_TEST_PROFILE) app.setPath('userData', process.env.MAPDESIGNER_TEST_PROFILE);
 
 function createWindow() {
@@ -66,6 +80,17 @@ app.whenReady().then(() => {
     return result.canceled ? null : result.filePaths[0];
   });
   ipcMain.handle('map-files:save', (event, request) => projectFiles.saveFile(request));
+  ipcMain.on('map-files:save-png', async (event, request) => {
+    const [port] = event.ports;
+    if (!port) return;
+    const messages = on(port, 'message', { close: ['close'] });
+    port.start();
+    try {
+      const result = await projectFiles.saveFile({ ...request, type: 'png' }, readPNG(port, messages, request.size));
+      port.postMessage({ result });
+    } catch (error) { port.postMessage({ error: error.message }); }
+    finally { await messages.return(); port.close(); }
+  });
   require('./reference-images.cjs').register();
   ipcMain.handle('map-files:open', async event => {
     const result = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender), { title: '打开地图快照', properties: ['openFile'], filters: [{ name: 'MapDesigner 快照', extensions: ['mapdesign', 'json'] }] });

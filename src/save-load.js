@@ -97,8 +97,13 @@
     return { snapshot: folder('saves/snapshots'), png: folder('saves/png') };
   }
 
-  async function api(endpoint, body) {
-    const response = await fetch(`/api/${endpoint}`, body === undefined ? undefined : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-MapDesigner-Request': '1' }, body: JSON.stringify(body) });
+  async function api(endpoint, body, png) {
+    const headers = { 'Content-Type': 'application/json', 'X-MapDesigner-Request': '1' };
+    if (png) {
+      headers['Content-Type'] = 'image/png';
+      headers['X-MapDesigner-File'] = encodeURIComponent(JSON.stringify(body));
+    }
+    const response = await fetch(`/api/${endpoint}`, body === undefined ? undefined : { method: 'POST', headers, body: png || JSON.stringify(body) });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || '保存服务未就绪，请重新启动预览服务。');
     return data;
@@ -148,7 +153,12 @@
     for (let i = 0; i < bytes.length; i += 16384) binary += String.fromCharCode(...bytes.subarray(i, i + 16384));
     return btoa(binary);
   }
+  // Keep the base64 capture API for callers that explicitly need a string.
   async function capturePNG() {
+    const png = await renderPNG();
+    return base64(new Uint8Array(await png.arrayBuffer()));
+  }
+  async function renderPNG() {
     await waitForMap();
     const data=await window.VectorMap.ready(),strip=document.createElement('canvas'),tile=document.createElement('canvas');
     const stripHeight=512;strip.width=data.width;strip.height=stripHeight;
@@ -177,7 +187,7 @@
         await encoder.writeRGBA(ctx.getImageData(0,0,data.width,h).data,h);
       }
       if(dialog.open&&type==='png')showStatus('正在生成 PNG 文件…');
-      return base64(await encoder.finish());
+      return await encoder.finish();
     }catch(error){await encoder.abort();throw error;}
     finally{labels.dispose();strip.width=strip.height=tile.width=tile.height=1;}
   }
@@ -262,10 +272,15 @@
         } catch { /* Saving never depends on the preview. */ }
         request.text = JSON.stringify(data, null, 2);
       }
-      else request.base64 = await capturePNG();
+      const png = type === 'png' ? await renderPNG() : null;
       let result;
-      if (bridge) result = await bridge.save(request);
-      else if (isPreview) result = await api('save', request);
+      if (bridge && png) {
+        showStatus('正在写入 PNG 文件…');
+        result = await bridge.savePNG({ ...request, size: png.size }, async (offset, length) =>
+          new Uint8Array(await png.slice(offset, offset + length).arrayBuffer()));
+      }
+      else if (bridge) result = await bridge.save(request);
+      else if (isPreview) result = await api('save', request, png);
       else if (fileDirectoryHandles[type] && (directory === fileDirectoryHandles[type].name || directory === localDefaultDirectories()[type])) {
         const fileDirectoryHandle = fileDirectoryHandles[type];
         const fileName = saveFilename(name);
@@ -275,7 +290,7 @@
         else {
           const handle = await fileDirectoryHandle.getFileHandle(fileName, { create: true });
           const writable = await handle.createWritable();
-          await writable.write(type === 'snapshot' ? request.text : Uint8Array.from(atob(request.base64), char => char.charCodeAt(0)));
+          await writable.write(png || request.text);
           await writable.close(); result = { saved: true, path: `${directory}/${fileName}` };
         }
       } else throw new Error('请使用“选择…”指定文件夹，或通过桌面版 / 本地预览填写保存路径。');

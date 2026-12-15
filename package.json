@@ -1,6 +1,6 @@
 {
   "name": "map-designer",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "description": "Windows 和 macOS 离线地图编辑器",
   "main": "electron/main.cjs",

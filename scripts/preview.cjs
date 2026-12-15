@@ -19,6 +19,13 @@ http.createServer(async (request, response) => {
     const origin = request.headers.origin;
     if (request.method !== 'POST' || request.headers['x-mapdesigner-request'] !== '1' || ![`http://127.0.0.1:${port}`, `http://localhost:${port}`].includes(origin)) { json(403, { error: '只接受地图页面发起的保存请求。' }); return; }
     try {
+      if (pathname === '/api/save' && request.headers['content-type'] === 'image/png') {
+        const file = JSON.parse(decodeURIComponent(request.headers['x-mapdesigner-file']));
+        const result = await projectFiles.saveFile({ ...file, type: 'png', size: Number(request.headers['content-length']) }, request);
+        request.resume();
+        json(200, result);
+        return;
+      }
       const chunks = [];
       let length = 0;
       for await (const chunk of request) {

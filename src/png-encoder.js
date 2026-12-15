@@ -22,7 +22,7 @@
       async finish(){
         if(rows!==height)throw new Error('PNG 地图数据不完整。');await writer.close();await collecting;if(failure)throw failure;
         const header=new Uint8Array(13),view=new DataView(header.buffer);view.setUint32(0,width);view.setUint32(4,height);header[8]=8;header[9]=6;
-        return new Uint8Array(await new Blob([new Uint8Array([137,80,78,71,13,10,26,10]),chunk('IHDR',header),...parts,chunk('IEND',new Uint8Array())],{type:'image/png'}).arrayBuffer());
+        return new Blob([new Uint8Array([137,80,78,71,13,10,26,10]),chunk('IHDR',header),...parts,chunk('IEND',new Uint8Array())],{type:'image/png'});
       },
       async abort(){await Promise.allSettled([writer.abort(),reader.cancel()]);await collecting;}
     };
