@@ -105,13 +105,27 @@
     dialog.returnValue = 'cancel';
     dialog.showModal();
     const result = await new Promise(resolve => dialog.addEventListener('close', () => resolve(dialog.returnValue), { once:true }));
-    if (result === 'save') {
-      $('load-dialog').close();
-      location.hash = 'map';
-      requestAnimationFrame(() => $('save-map').click());
+    if (result !== 'discard' && result !== 'keep') return false;
+    clearTimeout(timer);
+    if (result === 'keep') {
+      try { await write; return true; } catch { failure(); return false; }
     }
-    if (result !== 'keep') return false;
-    try { await write; return true; } catch { failure(); return false; }
+    // Cancel queued autosaves and let any in-flight write finish before deleting this draft.
+    const discarded = key;
+    ++seq;
+    dirty = false;
+    try {
+      await write.catch(() => {});
+      await transact(s => s.delete(discarded));
+      drafts = drafts.filter(item => item.key !== discarded);
+      status.textContent = '';
+      showResume();
+      return true;
+    } catch {
+      dirty = true;
+      status.textContent = '未能删除恢复稿，请重试';
+      return false;
+    }
   }
   for (const id of ['choose-eu5','choose-hoi4','choose-vic3','create-ck3-map','load-selected-snapshot']) {
     const button = $(id);

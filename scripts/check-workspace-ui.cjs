@@ -75,9 +75,20 @@ const url = require('node:url').pathToFileURL(require('node:path').resolve('inde
     await page.evaluate(async()=>MapProject.validateSnapshot(await MapProject.capture()));
     await page.waitForFunction(()=>document.querySelector('#draft-status').textContent==='恢复稿已保存');
     await click('nav-home');await click('resume-project');await ready();assert.equal(await count(),before);
-    await click('back-templates');await click('choose-eu5');
-    await page.locator('#replace-project [value=cancel]').click();
-    assert.equal(await count(),before);
+    async function replace(choice) {
+      await click('back-templates');await click('choose-eu5');
+      const dialog=page.locator('#replace-project');
+      await dialog.waitFor();
+      assert.deepEqual(await dialog.locator('button').allTextContents(),['放弃修改','保留恢复稿件']);
+      assert.equal(await dialog.locator(':focus').getAttribute('value'),'keep');
+      await dialog.locator('[value='+choice+']').click();
+      await page.waitForFunction(()=>location.hash==='#map' && !document.querySelector('#choose-eu5').disabled);
+      assert.equal(await count(),0);
+    }
+    await replace('keep');
+    await click('create-country');await page.fill('#country-name','临时国家');await click('confirm-country');
+    await page.waitForFunction(()=>document.querySelector('#draft-status').textContent==='恢复稿已保存');
+    await replace('discard');
     await page.goto(url);await page.reload();
     await click('resume-project');await ready();
     assert.ok(await page.locator('#undo-map').isDisabled());
@@ -88,6 +99,16 @@ const url = require('node:url').pathToFileURL(require('node:path').resolve('inde
     await page.waitForTimeout(250);
     await page.evaluate(()=>MapPainting.waitForRender());
     await shot('small');
+    await replace('discard');
+    await page.goto(url);await page.reload();
+    const remaining=await page.evaluate(()=>new Promise(resolve=>{
+      const open=indexedDB.open('mapdesigner-workspace');
+      open.onsuccess=()=>{
+        const request=open.result.transaction('drafts').objectStore('drafts').count();
+        request.onsuccess=()=>{open.result.close();resolve(request.result);};
+      };
+    }));
+    assert.equal(remaining,0);
     assert.deepEqual(errors,[]);
     console.log('Passed: search, assignment, capital, locks, stroke, box, labels, redo, wasteland, recovery');
   }finally{await browser.close();}

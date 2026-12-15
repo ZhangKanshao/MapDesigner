@@ -107,6 +107,7 @@ const checks = {
           names:Object.fromEntries(countries.map(c=>[c.id,c.name])),
           waste, empire:[2998,2971,2694,2516].map(id=>roots.get(painting.owners[id])), lubeck:roots.get(painting.owners[2804]),
           countries:countries.length, owners:Object.keys(painting.owners).length, vienna:painting.owners[11666],
+          hoi4Overrides:[5042,12730,1996,10810].map(id=>painting.owners[id]),
           subjects:Object.fromEntries(countries.filter(c=>c.suzerainId).map(c=>[c.id,c.suzerainId]))};
       });
       console.log(key, Date.now()-start, 'ms',result.countries,'countries',result.owners,'plots',Object.keys(result.subjects).length,'subjects');
@@ -171,7 +172,10 @@ const checks = {
         assert.equal(result.countries,291);
         assert.equal(result.waste,6065);
       }
-      if (game === 'hoi4') assert.equal(result.vienna, year==='1936'?'AUS':'GER');
+      if (game === 'hoi4') {
+        assert.equal(result.vienna, year==='1936'?'AUS':'GER');
+        assert.deepEqual(result.hoi4Overrides, [year==='1936'?'KHM':'SIK','TIB','TIB','TIB']);
+      }
       for (const [tag,root] of Object.entries(relations)) assert.equal(result.subjects[tag],root);
       if (!desktop) await page.screenshot({path:'.cache/scenario-'+key+'.png'});
       if (key === 'hoi4-1936') {
@@ -185,7 +189,9 @@ const checks = {
         await page.click('#back-templates');
         await page.click('#show-scenarios');
         await page.click('[data-scenario="hoi4-1939"]');
-        await page.click('#replace-project [value=cancel]');
+        await page.waitForSelector('#replace-project[open]');
+        await page.keyboard.press('Escape');
+        await page.waitForSelector('#replace-project', {state:'hidden'});
         assert.equal(await page.evaluate(() => MapPainting.ownerOf(11666) || null), null);
         await page.click('#show-blank');
         assert.ok(await page.isVisible('#choose-hoi4'));

@@ -476,6 +476,13 @@
     </form>
   </dialog>
 <dialog id="delete-project" class="work-panel"><h3>删除快照</h3><p></p><form method="dialog"><button value="cancel" class="map-tool-button">取消</button> <button value="delete" class="map-tool-button">确认删除</button></form></dialog>
-  <dialog id="replace-project"  class="work-panel"><h3>当前地图有未保存的修改</h3><p>可以先保存快照，或保留本地恢复稿后继续。</p><form method="dialog"><button value="cancel" class="map-tool-button">取消</button> <button value="save" class="map-tool-button">先去保存</button> <button value="keep" class="map-tool-button">保留恢复稿并继续</button></form></dialog>
+  <dialog id="replace-project" class="work-panel" aria-labelledby="replace-project-title">
+    <h3 id="replace-project-title">当前地图有未保存的修改</h3>
+    <p>保留恢复稿件后，可从首页继续编辑。</p>
+    <form method="dialog">
+      <button value="discard" class="map-tool-button">放弃修改</button>
+      <button value="keep" class="map-tool-button" autofocus>保留恢复稿件</button>
+    </form>
+  </dialog>
 </body>
 </html>

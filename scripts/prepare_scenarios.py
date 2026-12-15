@@ -819,6 +819,13 @@ def hoi4(game, year):
         points = [values(v) for v in values(history, 'victory_points')]
         if points:
             cities[get(state,'id')] = int(max(points,key=lambda v:float(v[1]))[0])
+    # MapDesigner province overrides after applying the bookmark's state ownership.
+    sc.owners.update({
+        5042: {1936: 'KHM', 1939: 'SIK'}[year],
+        12730: 'TIB',
+        1996: 'TIB',
+        10810: 'TIB',  # 林芝
+    })
     parties, autonomy, cosmetics, histories = {}, {}, {}, {}
     for path in sorted((game/'history/countries').glob('*.txt')):
         tag = path.stem[:3]

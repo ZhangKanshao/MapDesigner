@@ -14,6 +14,8 @@ body:has(#map:not([hidden])) .topbar{display:none}
 #country-hover-layer,#selection-layer,#select-rect{position:absolute;pointer-events:none;z-index:1;left:0;top:0}
 #select-rect{border:1px solid #10689a;background:#299bda26}
 .work-panel{color:#253b50;background:#fffffff7;box-shadow:0 6px 24px #142e481c;border:1px solid #ced9e4;border-radius:10px;font-size:13px;padding:16px}
+#replace-project form{display:flex;gap:10px}
+#replace-project button{flex:1}
 #workspace-panel{position:absolute;top:12px;right:20px;width:258px;z-index:7;max-height:calc(100% - 90px);overflow:auto}
 #workspace-panel .dialog-close{float:right}
 #workspace-panel h3{font-size:14px;margin:5px 0 14px}
