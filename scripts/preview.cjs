@@ -6,7 +6,7 @@ const projectFiles = require('./project-files.cjs');
 const globalSettings = require('./global-settings.cjs');
 const root = path.resolve(__dirname, '..');
 const port = Number(process.env.MAPDESIGNER_PREVIEW_PORT || 4173);
-const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png' };
+const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.webp': 'image/webp' };
 http.createServer(async (request, response) => {
   let pathname;
   try { pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname); }

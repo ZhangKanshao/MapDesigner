@@ -62,7 +62,7 @@
   }
   async function applyAppearance(value, previous) {
     if (Object.keys(value).every(key => value[key] === previous[key])) return;
-    if (value.style !== previous.style) await window.MapStyles.load(value.style, { requireLocal: true });
+    if (value.style !== previous.style) await window.MapStyles.load(value.style, { strict: true });
     restore(value);
     const rasterColors = ['water', 'wasteland', 'fineBorder', 'coarseBorder'];
     if (rasterColors.some(key => value[key] !== previous[key]) && !await loadAdminMap(adminLevel.value)) {

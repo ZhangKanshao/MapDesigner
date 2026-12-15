@@ -1,11 +1,8 @@
-"""Prepare optional MapDesigner textures from local game installations."""
+"""Refresh bundled MapDesigner textures from local game installations."""
 
 import argparse
-from base64 import b64encode
 from functools import cache
 import hashlib
-from io import BytesIO
-import json
 from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
@@ -17,7 +14,7 @@ from prepare_map_styles import ROOT, read_eu5_cache_layer
 
 
 MAPS = ROOT / 'assets/maps'
-OUTPUT = ROOT / 'output/maps/styles'
+OUTPUT = MAPS / 'styles'
 INSTALLS = {
     'ck3': 'Crusader Kings III',
     'eu5': 'Europa Universalis V',
@@ -136,12 +133,6 @@ def grade_ocean(detail):
     return ImageOps.colorize(detail.point(levels), '#436f99', '#95bed6')
 
 
-def encode_image(image, image_format, **options):
-    buffer = BytesIO()
-    image.save(buffer, format=image_format, **options)
-    return b64encode(buffer.getvalue()).decode('ascii')
-
-
 def read_map_texture(path, size, mode, *, allow_stretch=False):
     with Image.open(path) as image:
         if not allow_stretch and image.width * size[1] != image.height * size[0]:
@@ -232,17 +223,13 @@ def write_textures(key, ground, ocean):
     ground = grade_ground(ground)
     if key != 'eu5':
         ground = balance_colormap(ground, TEMPLATES[key])
-    with Image.open(MAPS / 'styles' / f'{key}-relief.png') as image:
-        alpha = bytes(round(value * .64) for value in image.info['transparency'])
-        relief = encode_image(image, 'PNG', transparency=alpha)
-    textures = dict(ground=encode_image(ground, 'WEBP', quality=89),
-                    ocean=encode_image(grade_ocean(ocean), 'WEBP', quality=89), land=relief)
     OUTPUT.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=OUTPUT) as staging:
-        target = Path(staging) / f'{key}-game-textures.js'
-        target.write_text('window.GameTextureSources=' + json.dumps(textures, separators=(',', ':')) + ';', encoding='ascii')
-        target.replace(OUTPUT / target.name)
-    print(f'{key}: {ground.width} × {ground.height} → {OUTPUT / target.name}', flush=True)
+        for layer, image in [('ground', ground), ('ocean', grade_ocean(ocean))]:
+            target = Path(staging) / f'{key}-game-{layer}.webp'
+            image.save(target, format='WEBP', quality=89)
+            target.replace(OUTPUT / target.name)
+            print(f'{key}: {image.width} × {image.height} → {OUTPUT / target.name}', flush=True)
 
 
 def main(default_games=None):

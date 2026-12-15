@@ -23,11 +23,11 @@
     const places = [
       ...groups.map(group => ({ ...group, ref: `${group.levelKey}:${group.key}` })),
       ...plots.filter(plot => plot?.kind === 0).map(plot => ({
-        ...plot, ref: `location:${plot.key}`, levelKey: MapTemplate.baseLevel, level: MapTemplate.levels[MapTemplate.baseLevel], plots: [plot.id]
+        ...plot, ref: `${MapTemplate.baseLevel}:${plot.key}`, levelKey: MapTemplate.baseLevel, level: MapTemplate.levels[MapTemplate.baseLevel], plots: [plot.id]
       }))
     ].map(place => ({
       ...place,
-      terms: [...new Set([place.name, place.key, place.ref, place.key.replace(/_(area|province|region|subcontinent|continent)$/, '').replaceAll('_', ' ')].filter(Boolean).map(normalize))],
+      terms: [...new Set([place.name, place.key, place.ref, place.key.replace(/^(?:[bcdke]|STATE|region)_/, '').replace(/_(area|province|region|subcontinent|continent)$/, '').replaceAll('_', ' ')].filter(Boolean).map(normalize))],
       qualified: normalize([...place.parentNames, place.level, place.name, place.key].filter(Boolean).join('/'))
     }));
     if (!modern) return places;
@@ -79,7 +79,8 @@
 
   function mentioned(entries, history, limit) {
     const score = term => {
-      if (term.length < 2) return 0;
+      // A year such as 1939 is not a mention of dozens of numeric HOI4 IDs.
+      if (term.length < 2 || /^\d+$/.test(term)) return 0;
       const latin = /^[a-z]+(?: [a-z]+)*$/.test(term);
       const words = latin ? new RegExp(`\\b${term}\\b`) : null;
       const index = history.findLastIndex(text => words ? words.test(text) : text.includes(term));

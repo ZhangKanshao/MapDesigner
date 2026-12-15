@@ -4,7 +4,7 @@ MapDesigner 是一款 Windows 离线地图编辑器。你可以从空白底图�
 
 ## 下载
 
-- **Windows x64 免安装版**。在 [Releases](https://github.com/ZhangKanshao/MapDesigner/releases/latest) 下载 `MapDesigner-<版本>-windows-x64.exe`，双击运行。EXE 自带运行环境。
+- **Windows x64 免安装版**。在 [Releases](https://github.com/ZhangKanshao/MapDesigner/releases/latest) 下载 `MapDesigner-<版本>-windows-x64.exe`，双击运行。EXE 自带运行环境。下方功能以主分支源码为准，已发布版本请查看对应的更新说明。
 - **源码**。在 [仓库首页](https://github.com/ZhangKanshao/MapDesigner) 选择 **Code → Download ZIP**，或使用 Git 克隆。每个 Release 也提供与 EXE 对应的 **Source code (zip)**。
 
 ## 从源码启动
@@ -27,9 +27,9 @@ MapDesigner 是一款 Windows 离线地图编辑器。你可以从空白底图�
 
 - **绘制领土**　按地块或更大的行政区划着色，支持连刷、框选、锁定领土和只填空白。可叠加半透明参考图，拖动、旋转或拉伸后对照绘制。
 - **管理国家和集团**　指定首都，设置多级附庸、朝贡关系和集团领袖。悬停在国家或集团名称上，可查看外边界和首都连线。
-- **调整地图外观**　切换地图风格、政治边界和附庸显示层级。国名和集团名可自动排版，也可手动调整位置、字号和角度。
+- **调整地图外观**　四套底图均可切换经典地图、地形图和原版纹理，无需安装游戏。可调整政治边界和附庸显示层级。国名和集团名可自动排版，也可手动调整位置、字号和角度。
 - **保存与分享**　保存快照以继续编辑，或导出整张地图为 PNG。切换地图时可保留本地恢复稿。普通快照包含 AI 对话，导出分享副本可移除对话和提示词引用。
-- **AI 辅助（可选）**　配置自己的 API 后，可与 AI 讨论当前地图。EU5 还支持用自然语言创建国家、分配领土和设置首都。改动先预览，确认后整批应用，可一次撤销。
+- **AI 辅助（可选）**　配置自己的 API 后，可与 AI 讨论当前地图。四套底图均支持在「编辑地图」模式下用自然语言创建或修改国家、分配领土和设置首都。改动先预览，确认后整批应用，可一次撤销。EU5 还提供现代国家归属参照。
 
 ### 内置剧本
 
@@ -43,5 +43,3 @@ MapDesigner 是一款 Windows 离线地图编辑器。你可以从空白底图�
 | Hearts of Iron IV | 1936、1939 | 分别包含 3 个和 5 个阵营 |
 
 **常用快捷键**　`Ctrl+F` 查找地名、国家或集团，按住 `Ctrl` 拖动连刷，按住 `Shift` 多选或框选。`Ctrl+Z` 撤销，`Ctrl+Y` 重做，`F8` 切换专注模式。
-
-**原版纹理（仅源码版）**　从本机游戏安装目录生成。可用装有 Pillow 和 NumPy 的 Python 运行 `python scripts/prepare_game_textures.py --steam-common "D:/Steam/steamapps/common"`。只需处理一张地图时，可加 `--game ck3`、`--game eu5`、`--game vic3` 或 `--game hoi4`。生成后重启并在地图设置中选择该风格。

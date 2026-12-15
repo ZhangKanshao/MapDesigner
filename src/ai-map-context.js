@@ -6,14 +6,20 @@
     await Promise.all([loadLookupScript('meta.js'), loadLookupScript('paint-meta.js')]);
     const { meta, paintMeta } = window.MapDesignerData;
     const levels = window.MapTemplate.levels;
-    const groupsByLevel = meta.parentOrder.map(level => meta.groups[level].map(group => group && ({
-      key: group[0], name: group[1], level: levels[level], levelKey: level, plots: []
-    })));
+    // Templates list levels from fine to coarse, but lookup arrays use
+    // different orders. Always describe parents from broadest to nearest.
+    const parentLevels = Object.keys(levels).reverse().filter(level => meta.parentOrder.includes(level));
+    const groupsByLevel = parentLevels.map(level => ({
+      index: meta.parentOrder.indexOf(level),
+      entries: meta.groups[level].map(group => group && ({
+        key: group[0], name: group[1], level: levels[level], levelKey: level, plots: []
+      }))
+    }));
     const plots = [];
     meta.locations.forEach((location, id) => {
       const kind = paintMeta.kinds[id];
       if (!location || (kind !== 0 && kind !== 2)) return;
-      const parents = groupsByLevel.map((groups, depth) => groups[location[2]?.[depth]]).filter(Boolean);
+      const parents = groupsByLevel.map(({entries, index}) => entries[location[2]?.[index]]).filter(Boolean);
       const parentNames = parents.map(group => group.name);
       plots[id] = { id, key: location[0], name: location[1], kind, district: parents.at(-1)?.name, parentNames };
       if (kind === 0) for (const [index, group] of parents.entries()) {
@@ -21,7 +27,7 @@
         group.parentNames ??= parentNames.slice(0, index);
       }
     });
-    geography = { plots, groups: groupsByLevel.flat().filter(group => group?.plots.length) };
+    geography = { plots, groups: groupsByLevel.flatMap(level => level.entries).filter(group => group?.plots.length) };
     return geography;
   }
 

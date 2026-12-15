@@ -203,12 +203,74 @@ async function main() {
     await submit('Hello');
     await page.getByText('Ordinary chat still works.', { exact: true }).waitFor();
     assert.deepEqual(errors, []);
-    await page.evaluate(async () => mapFiles.switchTemplate({ key: 'ck3-867', fresh: true }));
-    await page.waitForFunction(() => window.MapTemplate?.key === 'ck3-867' && !document.querySelector('#map').hidden);
-    await page.locator('#open-ai-chat').click();
-    assert.equal(await page.locator('#ai-chat-mode').isVisible(), false);
+    await page.locator('#close-ai-chat').click();
+
+    async function checkTextures(game) {
+      await page.click('#open-map-settings');
+      await page.selectOption('#map-style', 'game-texture');
+      await page.click('#save-map-settings');
+      await page.waitForSelector('#save-map-settings:enabled');
+      assert.equal(await page.evaluate(()=>MapAppearance.capture().style), 'game-texture',
+        await page.textContent('#map-settings-status'));
+      await page.click('#close-map-settings');
+      const layers = await page.evaluate(async () => {
+        const {ground, ocean, land} = await MapStyles.load('game-texture', {strict:true});
+        return [ground, ocean, land].map(image => new URL(image.src).pathname.split('/').pop());
+      });
+      assert.deepEqual(layers, [game+'-game-ground.webp', game+'-game-ocean.webp', game+'-relief.png']);
+    }
+    await checkTextures('eu5');
+    for (const key of ['ck3-867','ck3-1066','ck3-1178','vic3','hoi4']) {
+      const game = key.split('-')[0];
+      await page.evaluate(key => mapFiles.switchTemplate({key, fresh:true}), key);
+      await page.waitForFunction(key => window.MapTemplate?.key === key && window.MapProject &&
+        !document.querySelector('#map').hidden && !document.querySelector('#map').inert &&
+        !mapLoading && !restoringMapView && document.querySelector('#project-title').textContent, key);
+      await checkTextures(game);
+      const initial = await getState();
+      const [district, area, seat, plot] = {
+        ck3:['米德尔塞克斯','county:c_middlesex','barony:b_london',1527],
+        vic3:['伦敦周边','state:STATE_HOME_COUNTIES','province:x7543C8',18819],
+        hoi4:['大伦敦区','state:126','province:6103',6103],
+      }[game];
+      const level = seat.split(':')[0];
+      let round = 0;
+      nextReply = body => {
+        const text = body.messages.at(-1).content;
+        const ctx = JSON.parse(text.split('查询结果（JSON）：\n')[1].split('\n\n')[0]);
+        assert.equal(ctx.首都地块层级,level);
+        assert.ok(ctx.区划层级从大到小.some(([k])=>k===level));
+        assert.ok(ctx.地理入口.length);
+        assert.equal(ctx.现代参照说明,undefined);
+        assert.doesNotMatch(body.messages[0].content,/EU5|location:stockholm/);
+        if (round++ === 0) return { queries:[district] };
+        assert.ok(ctx.可用标识.some(item=>item.ref===area), area);
+        if (round===2) return {queries:[{within:area,level,term:'伦敦'}]};
+        assert.equal(ctx.可用标识.find(item=>item.ref===seat)?.上级区划.at(-1),district);
+        return {summary:'设置领土和首都',countries:[{ref:'new:capital',name:'测试国家',
+          territory:[{place:area}],capital:seat}]};
+      };
+      await page.click('#open-ai-chat');
+      await page.check('#ai-chat-mode [value=edit]');
+      await submit('创建一个以伦敦为首都的国家。');
+      await page.waitForFunction(()=>document.querySelector('#ai-edit-canvas[data-ready=true]') ||
+        document.querySelector('#ai-chat-status').textContent.includes('失败'));
+      assert.equal(await page.locator('#ai-edit-preview').isVisible(),true,await page.textContent('#ai-chat-status'));
+      assert.deepEqual(await getState(),initial);
+      await page.click('#apply-ai-edit');
+      await page.waitForSelector('#ai-chat-dialog',{state:'hidden'});
+      const result = await getState();
+      assert.equal(result.countries.length,1);
+      assert.equal(result.countries[0].capital.locationId,plot);
+      assert.equal(result.painting.owners[plot],result.countries[0].id);
+      await page.evaluate(async()=>MapProject.validateSnapshot(await MapProject.capture()));
+      await page.click('#undo-map');
+      await page.evaluate(()=>MapPainting.whenIdle());
+      assert.deepEqual(await getState(),initial);
+      console.log(key,'bundled textures, scoped lookup, AI preview, territory, capital and undo passed');
+    }
     assert.deepEqual(errors, []);
-    console.log('EU5 AI edit passed: vague scenario discovery, candidate repair, assumptions, exclusions, read-only preview, application, snapshot validation, single undo, ownership and capital checks, staleness, and ordinary chat.');
+    console.log('All map templates passed AI editing and bundled texture checks.');
     console.log('Preview:', path.join(profile, 'preview.png'));
   } finally {
     if (app) await app.close();

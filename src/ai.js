@@ -11,15 +11,13 @@
   const history = byId('ai-chat-history'), chatStatus = byId('ai-chat-status'), chatModel = byId('ai-chat-model');
   const input = byId('ai-chat-input'), send = byId('send-ai-chat');
   const modes = byId('ai-chat-mode'), reviewEdit = byId('review-ai-edit');
-  const supported = window.MapTemplate.game === 'eu5';
   const storageKey = `mapdesigner.${window.MapTemplate.key}.ai-chat.v1`;
   let config = { activeId: null, profiles: [] };
   let messages = [], pending = null, draft = null, editing = false, connecting = false, projectLoads = 0;
   const activeProfile = () => config.profiles.find(profile => profile.id === config.activeId);
   const selectedProfile = () => config.profiles.find(profile => profile.id === select.value);
   const errorText = error => error.message.replace(/^Error invoking remote method '[^']+': Error: /, '');
-  const editMode = () => supported && modes.querySelector('input:checked')?.value === 'edit';
-  modes.hidden = !supported;
+  const editMode = () => modes.querySelector('input:checked')?.value === 'edit';
 
   try { messages = AIMessages.validate(JSON.parse(localStorage.getItem(storageKey) || '[]')); } catch {}
 

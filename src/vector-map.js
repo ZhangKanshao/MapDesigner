@@ -267,7 +267,10 @@
       target=>drawLand(target,data,view,frame,kinds,pixelScale,ground,textureTone));
     if(texture?.land){
       context.globalCompositeOperation='source-atop';
+      // The game style uses a subtler version of the same relief layer.
+      context.globalAlpha = ground ? .64 : 1;
       context.drawImage(texture.land,0,0,data.width,data.height);
+      context.globalAlpha = 1;
       context.globalCompositeOperation='source-over';
     }
     const drawBorderLayer = () => {

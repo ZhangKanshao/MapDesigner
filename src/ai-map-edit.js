@@ -279,8 +279,9 @@
     for (const list of [countryIndex, geography]) {
       for (const item of mentioned(list, lastMessages, 24)) offer(item);
     }
-    const continents = geography.filter(place => place.levelKey === 'continent');
-    for (const place of continents) offer(place);
+    const levels = Object.entries(MapTemplate.levels).reverse();
+    const roots = geography.filter(place => place.levelKey === levels[0][0]);
+    for (const place of roots) offer(place);
     const searched = new Set();
     let feedback;
     for (let round = 0; round <= lookupRounds; round++) {
@@ -288,8 +289,11 @@
       if (base.revision !== window.MapPainting.revision()) throw new Error('地图已更新，请根据当前地图重新生成草案。');
       const recent = queries.slice(-16);
       const payload = {
-        地理入口: continents.map(place => [place.name, place.ref]),
-        现代参照说明: '今属标注中单一且已确认的普通陆地地块，可作为检索范围。相交区划只部分落在参照内时，应按需细查。',
+        地图模板: MapTemplate.label,
+        区划层级从大到小: levels,
+        首都地块层级: MapTemplate.baseLevel,
+        地理入口: roots.map(place => [place.name, place.ref]),
+        现代参照说明: MapTemplate.game === 'eu5' ? '今属标注中单一且已确认的普通陆地地块，可作为检索范围。相交区划只部分落在参照内时，应按需细查。' : undefined,
         查询: recent, 可用标识: [], 剩余查询轮数: lookupRounds - round,
         校验反馈: feedback,
         ...(round === lookupRounds ? { 提示: '这是最后一轮。请根据已找到的候选先提交可落图的草案，并说明未落实的部分。' } : {})
