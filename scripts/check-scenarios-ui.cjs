@@ -13,15 +13,17 @@ const checks = {
 (async()=>{
   const fs = require('node:fs/promises'), path = require('node:path');
   await fs.mkdir('.cache',{recursive:true});
-  const desktop = process.argv.includes('--desktop');
+  const packaged = process.env.MAPDESIGNER_PACKAGED_EXE;
+  const desktop = !!packaged || process.argv.includes('--desktop');
   const browser = desktop ? await _electron.launch({
-    executablePath: path.resolve('node_modules/electron/dist/electron.exe'), args:[process.cwd()],
+    executablePath: packaged || require('electron'), args:packaged ? [] : [process.cwd()],
     env:{...process.env,MAPDESIGNER_TEST_PROFILE:await fs.mkdtemp(path.resolve('.cache/scenario-test-'))}
   }) : await chromium.launch({channel:'msedge', headless:true});
   const page = desktop ? await browser.firstWindow() : await browser.newPage({viewport:{width:1366,height:800}});
   const errors = [];
   page.on('pageerror', e => { errors.push(e.message); console.error(e.stack); });
   try {
+    if (packaged) assert.equal(await browser.evaluate(({ app }) => app.isPackaged), true);
     if (!desktop) await page.goto(url);
     await page.click('#create-map');
     await page.click('#show-scenarios');
@@ -40,6 +42,11 @@ const checks = {
         document.querySelector('#project-open-status')?.textContent.includes('失败'), year, {timeout:90000});
       const result = await page.evaluate(async () => {
         if (location.hash !== '#map') throw Error(document.querySelector('#scenario-status').textContent + document.querySelector('#project-open-status').textContent);
+        if (location.pathname.includes('app.asar/')) {
+          const texture = await MapStyles.load('game-texture', {strict:true});
+          if (!texture.ground || !texture.ocean || !texture.land) throw Error('Missing bundled textures');
+          if (document.querySelector('#ai-chat-mode').hidden) throw Error('AI edit mode missing');
+        }
         const snapshot = MapProject.snapshot('round-trip');
         await MapProject.validateSnapshot(snapshot);
         const {countries,painting,view,groups} = snapshot;

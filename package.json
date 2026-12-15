@@ -1,13 +1,14 @@
 {
   "name": "map-designer",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
-  "description": "Windows 离线地图编辑器",
+  "description": "Windows 和 macOS 离线地图编辑器",
   "main": "electron/main.cjs",
   "scripts": {
     "start": "electron .",
     "preview": "node scripts/preview.cjs",
-    "build:win": "node node_modules/electron/install.js && electron-builder --win portable --x64 --publish never"
+    "build:win": "node node_modules/electron/install.js && electron-builder --win portable --x64 --config.electronDist=node_modules/electron/dist --publish never",
+    "build:mac": "electron-builder --mac dmg --universal --publish never"
   },
   "devDependencies": {
     "electron": "^42.0.0",

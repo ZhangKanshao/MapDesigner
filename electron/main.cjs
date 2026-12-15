@@ -8,7 +8,8 @@ const pendingTemplates=new Map();
 if (process.env.MAPDESIGNER_TEST_PROFILE) app.setPath('userData', process.env.MAPDESIGNER_TEST_PROFILE);
 
 function createWindow() {
-  Menu.setApplicationMenu(null);
+  // Keep the native Edit menu and its Command-key shortcuts on macOS.
+  if (process.platform !== 'darwin') Menu.setApplicationMenu(null);
   const window = new BrowserWindow({
     width: 1440,
     height: 920,

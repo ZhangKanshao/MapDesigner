@@ -1,0 +1,83 @@
+name: Build desktop release
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: win
+            file: dist/MapDesigner-*-windows-x64.exe
+          - os: macos-latest
+            target: mac
+            file: dist/MapDesigner-*-macos-universal.dmg
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm install --global pnpm@11.25.0
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: npm run build:${{ matrix.target }}
+      - name: Verify and copy the Mac app from the disk image
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          dmg=(dist/*.dmg)
+          volume="$RUNNER_TEMP/volume"
+          app="$RUNNER_TEMP/MapDesigner.app"
+          hdiutil verify "${dmg[0]}"
+          hdiutil attach "${dmg[0]}" -readonly -nobrowse -mountpoint "$volume"
+          trap 'hdiutil detach "$volume"' EXIT
+          ditto "$volume/MapDesigner.app" "$app"
+          codesign --verify --deep --strict "$app"
+          exe="$app/Contents/MacOS/MapDesigner"
+          lipo "$exe" -verify_arch x86_64 arm64
+          lipo "$app/Contents/Frameworks/Electron Framework.framework/Electron Framework" -verify_arch x86_64 arm64
+          echo "MAPDESIGNER_PACKAGED_EXE=$exe" >> "$GITHUB_ENV"
+      - if: runner.os == 'Windows'
+        run: '"MAPDESIGNER_PACKAGED_EXE=$PWD\dist\win-unpacked\MapDesigner.exe" >> $env:GITHUB_ENV'
+      - run: npm install --prefix .cache/test --ignore-scripts playwright-core@1.62.1
+      - name: Open all scenarios in the packaged app and test saving
+        env:
+          PLAYWRIGHT_MODULE: ${{ github.workspace }}/.cache/test/node_modules/playwright-core
+        run: node scripts/check-scenarios-ui.cjs
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ${{ matrix.target }}
+          path: ${{ matrix.file }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+  draft:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          path: packages
+          merge-multiple: true
+      - name: Create a draft for review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          exe="packages/MapDesigner-$version-windows-x64.exe"
+          dmg="packages/MapDesigner-$version-macos-universal.dmg"
+          sha256sum "$exe" "$dmg"
+          gh release create "v$version" "$exe" "$dmg" --draft --target "$GITHUB_SHA" --title "MapDesigner v$version" --notes "Pending release review."

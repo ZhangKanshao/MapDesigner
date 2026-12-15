@@ -1,13 +1,16 @@
 # MapDesigner
 
-MapDesigner 是一款 Windows 离线地图编辑器。你可以从空白底图或历史剧本出发，绘制领土、设定国家关系，制作历史或架空世界地图。
+MapDesigner 是一款支持 Windows 和 macOS 的离线地图编辑器。你可以从空白底图或历史剧本出发，绘制领土、设定国家关系，制作历史或架空世界地图。
 
 ## 下载
 
-- **Windows x64 免安装版**。在 [Releases](https://github.com/ZhangKanshao/MapDesigner/releases/latest) 下载 `MapDesigner-<版本>-windows-x64.exe`，双击运行。EXE 自带运行环境。下方功能以主分支源码为准，已发布版本请查看对应的更新说明。
-- **源码**。在 [仓库首页](https://github.com/ZhangKanshao/MapDesigner) 选择 **Code → Download ZIP**，或使用 Git 克隆。每个 Release 也提供与 EXE 对应的 **Source code (zip)**。
+在 [Releases](https://github.com/ZhangKanshao/MapDesigner/releases/latest) 按系统下载一个文件即可，无需另装运行环境或游戏。
 
-## 从源码启动
+- **Windows x64**　双击 `MapDesigner-<版本>-windows-x64.exe` 直接运行。程序未签名，首次运行时可能提示发布者未知。
+- **macOS**　打开 `MapDesigner-<版本>-macos-universal.dmg`，将 MapDesigner 拖到「应用程序」。同一份安装包支持 Apple 芯片和 Intel。应用未经 Apple 开发者签名和公证，首次打开时系统可能提示无法验证开发者。
+- **源码**　下载对应版本的 **Source code (zip)**，或克隆仓库获取最新代码。
+
+## 在 Windows 上从源码启动
 
 在 Windows x64 或 ARM64 上下载并解压完整项目，然后任选一种方式启动：
 
