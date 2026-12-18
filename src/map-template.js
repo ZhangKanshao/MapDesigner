@@ -4,6 +4,11 @@
   for(const[year,project]of Object.entries(window.CK3Templates||{})){
     const key=`ck3-${year}`;catalog[key]={key,game:'ck3',name:'Crusader Kings III',label:`Crusader Kings III · ${year} 年法理`,width:9216,height:4608,baseLevel:'barony',levels:{barony:'男爵领',county:'伯爵领',duchy:'公国',kingdom:'王国',empire:'帝国'},assetRoot:`assets/maps/ck3/${year}`,project};
   }
+  catalog.eu4 = {
+    ...window.EU4Template, key: 'eu4', game: 'eu4', name: 'Europa Universalis IV', label: 'Europa Universalis IV',
+    baseLevel: 'province', assetRoot: 'assets/maps/eu4',
+    levels: { province: '省份', area: '区域', region: '地区', superregion: '次大陆', continent: '大陆' },
+  };
   const politicalTemplates = {
     hoi4: { name: 'Hearts of Iron IV', state: '州', continent: '大洲分组' },
     vic3: { name: 'Victoria III', state: '州区', continent: '大洲' },

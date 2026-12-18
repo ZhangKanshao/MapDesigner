@@ -3,6 +3,7 @@ const {chromium, _electron} = require(process.env.PLAYWRIGHT_MODULE || 'playwrig
 const url = require('node:url').pathToFileURL(require('node:path').resolve('index.html')).href;
 const checks = {
   'eu5-1337': {WLS:'ENG', GWR:'WLS', ADG:'TNZ', TNZ:'LNG', LNG:'CHI', LUB:'HSA'},
+  'eu4-1444': {KOR:'MNG', SWE:'DAN', NOR:'DAN', NAP:'ARA', SOO:'ASK', HOL:'BUR', NAX:'VEN'},
   'vic3-1836': {BIC:'GBR', KUT:'BIC'},
   'hoi4-1936': {CAN:'ENG', MAN:'JAP'},
   'hoi4-1939': {CAN:'ENG', MAN:'JAP', SLO:'GER'},
@@ -27,7 +28,7 @@ const checks = {
     if (!desktop) await page.goto(url);
     await page.click('#create-map');
     await page.click('#show-scenarios');
-    assert.equal(await page.locator('[data-scenario]').count(), 7);
+    assert.equal(await page.locator('[data-scenario]').count(), Object.keys(checks).length);
     assert.equal(await page.locator('#blank-templates').isVisible(), false);
     await page.evaluate(async () => Promise.all([...document.querySelectorAll('#scenario-grid img')].map(i=>i.decode())));
     if (!desktop) await page.screenshot({path:'.cache/scenario-library.png'});
@@ -95,6 +96,16 @@ const checks = {
         }
         if (MapTemplate.game === 'vic3' && !countries.find(c=>c.id==='KOR')?.tributary) throw Error('Missing Korea tribute');
         if (MapTemplate.game === 'eu5' && !countries.find(c=>c.id==='DAI')?.tributary) throw Error('Missing Dai Viet tribute');
+        if (MapTemplate.game === 'eu4') {
+          const targets = Object.keys(MapTemplate.levels).map(level => MapPainting.targets(236, level).length);
+          if (targets.join() !== '1,4,56,464,840' || MapDesignerData.meta.locations[236][1] !== '伦敦') {
+            throw Error('EU4 London district hierarchy mismatch');
+          }
+          if (countries.some(c => !c.capital) || countries.filter(c => c.tributary).length !== 29 ||
+              countries.find(c => c.id === 'MNG').capital.locationId !== 1816 ||
+              countries.find(c => c.id === 'HAB').capital.locationId !== 134 ||
+              painting.owners[236] !== 'ENG') throw Error('EU4 starting map mismatch');
+        }
         if (MapTemplate.game === 'ck3') {
           const ranks = 'cdkeh';
           const year = MapTemplate.project.scenario.split('.')[0];
@@ -126,9 +137,19 @@ const checks = {
         assert.equal(leaders.神圣罗马帝国, 'UBV');
         assert.equal(leaders.瑞士邦联, undefined);
       }
+      if (game === 'eu4') {
+        assert.equal(result.countries, 665);
+        assert.equal(Object.keys(result.subjects).length, 136);
+        assert.equal(leaders.天朝, 'MNG');
+        assert.equal(leaders.神圣罗马帝国, 'HAB');
+        assert.equal(leaders.汉萨同盟, 'HSA');
+        assert.equal(leaders.易洛魁联盟, 'ONO');
+        assert.ok(groups.天朝.includes('KOR') && !groups.天朝.includes('AVA'));
+        assert.ok(groups.汉萨同盟.includes('HAM') && groups.神圣罗马帝国.includes('HAM'));
+      }
       if (game === 'vic3') assert.equal(leaders.德意志关税同盟, 'PRU');
       if (game === 'hoi4') assert.equal(leaders.同盟国, 'ENG');
-      assert.equal(result.groups.length, {'eu5-1337':13, 'vic3-1836':5, 'hoi4-1936':3, 'hoi4-1939':5}[key] ?? 0);
+      assert.equal(result.groups.length, {'eu5-1337':13, 'eu4-1444':8, 'vic3-1836':5, 'hoi4-1936':3, 'hoi4-1939':5}[key] ?? 0);
       assert.equal(Object.keys(groups).length, result.groups.length);
       assert.equal(new Set(result.groups.map(g=>g.color)).size, result.groups.length);
       if (game === 'eu5') {
@@ -160,7 +181,7 @@ const checks = {
         assert.deepEqual(result.empire, Array(4).fill('e_hre'));
         assert.equal(result.lubeck,year==='1066'?'c_lubeck':'e_hre');
       }
-      assert.equal(result.owners-result.waste, {ck3:11297, eu5:13588, vic3:26416, hoi4:10028}[game]);
+      assert.equal(result.owners-result.waste, {ck3:11297, eu5:13588, eu4:2472, vic3:26416, hoi4:10028}[game]);
       assert.ok(result.waste > 0);
       if (game === 'hoi4') assert.equal(result.waste,126);
       if (game === 'eu5') assert.equal(result.names.TUR, '奥斯曼');

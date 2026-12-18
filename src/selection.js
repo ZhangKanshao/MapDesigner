@@ -36,7 +36,7 @@
   viewport.addEventListener('pointermove',e=>{ if (!e.buttons) suppressHover=false; });
   function hover(id, level) {
     const brush = painting.brush();
-    const ids = id && MapDesignerData.paintMeta && !suppressHover && !drag && !CountryCapitals.selected() && !GroupStore.pickingMember() &&
+    const ids = id && MapDesignerData.paintMeta && !suppressHover && !drag && !CountryCapitals.selected() && !GroupStore.pickingMember() && !CountryStore.pickingSuzerain() &&
       (selecting || ['paint','erase'].includes(brush.mode)) && !MapLabelEditor.active() ?
       painting.targets(id,level).filter(i => selecting ? MapDesignerData.paintMeta.kinds[i] !== 1 : !painting.blocked(i,brush)) : [];
     if (hovering[0] === ids[0] && hovering.length === ids.length) return;
@@ -131,7 +131,7 @@
     painting.setLocked(Array.from(e.target.selectedOptions,o=>o.value)); update();
   };
   $('only-empty').onchange = () => {
-    $('edit-options').textContent = $('only-empty').checked ? '仅空白' : '更多'; update();
+    $('edit-options').querySelector('span').textContent = $('only-empty').checked ? '仅空白' : '更多'; update();
   };
 
   async function locate(ids, text, country) {
@@ -221,7 +221,7 @@
     d.x=x; d.y=y;
   }
   surface.addEventListener('pointerdown',event=>{
-    if (MapLabelEditor.active() || drag || mapLoading || restoringMapView || event.button || !event.isPrimary || CountryCapitals.selected() || GroupStore.pickingMember()) return;
+    if (MapLabelEditor.active() || drag || mapLoading || restoringMapView || event.button || !event.isPrimary || CountryCapitals.selected() || GroupStore.pickingMember() || CountryStore.pickingSuzerain()) return;
     const brush=painting.brush();
     const isBox = selecting || event.shiftKey;
     if (!isBox && (!event.ctrlKey || !['erase','paint'].includes(brush.mode))) return;

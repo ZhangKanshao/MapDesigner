@@ -20,7 +20,7 @@
   // A locked label survives a later automatic layout that omits its country.
   function withLocked(labels) {
     const settings=CountryLabels.capture();
-    if (!settings.enabled || !settings.annotations) return labels;
+    if (!settings.annotations) return labels;
     const found=new Set(labels.map(keyOf));
     const extra=Object.keys(settings.annotations).filter(key=>!found.has(key));
     if (!extra.length) return labels;
@@ -28,6 +28,7 @@
     const countries=CountryStore.list(), groups=GroupStore.list();
     for(const key of extra) {
       const group=key.startsWith('g:'), id=key.slice(2);
+      if (!(group ? settings.groupsEnabled : settings.enabled)) continue;
       const entry=group ? groups.find(g=>g.id===id && g.memberIds.some(member=>owned.has(member))) :
         countries.find(c=>c.id===id && owned.has(id));
       if (!entry || !(group?settings.groupOpacity:settings.opacity)) continue;
@@ -91,7 +92,7 @@
     return {x:(event.clientX-b.left)*scale,y:(event.clientY-b.top)*scale,scale};
   }
   surface.addEventListener('pointerdown',event=>{
-    if (!active() || !event.isPrimary || event.button) return;
+    if (!active() || !event.isPrimary || event.button || CountryStore.pickingSuzerain()) return;
     event.stopImmediatePropagation(); event.preventDefault();
     const p=point(event);
     const match=resolve(CountryLabels.placements()).reverse().find(l=>{

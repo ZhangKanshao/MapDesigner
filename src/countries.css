@@ -59,6 +59,16 @@
 #country-description{resize:vertical;min-height:83px;max-height:180px}#country-name::placeholder,#country-description::placeholder{color:#a4adb9}
 :is(#country-relation,#group-leader):disabled{opacity:.65;cursor:default}
 :is(#country-suzerain,#country-relation,#group-leader){width:100%;padding:9px 12px;border:1px solid #dce2e8;border-radius:5px;background:#fafbfd;color:#253046;font-size:12px}
+.suzerain-controls{display:flex;gap:6px}
+#country-suzerain{min-width:0;text-overflow:ellipsis}
+#pick-suzerain{flex:none;height:auto}
+#map.picking-suzerain>.map-toolbar:not(#suzerain-pick-bar){display:none}
+#suzerain-pick-bar{font-size:13px;gap:12px}
+#cancel-suzerain-pick{flex:none}
+#map.picking-suzerain .map-tools{opacity:.45}
+#map.picking-suzerain :is(.map-lists,.work-panel,#selection-layer,#map-overlay-controls,#map-overlay-handles,#map-overlay-layer,.map-footer){visibility:hidden}
+#map.picking-suzerain .map-surface{cursor:crosshair}
+#map.picking-suzerain .is-dragging .map-surface{cursor:grabbing}
 :is(#country-name,#country-type,#country-description):focus,.rgb-fields input:focus{outline:2px solid #b6c9d9;outline-offset:1px}
 :is(#country-name,#country-type)[aria-invalid="true"]{border-color:#c66760}.field-error{font-size:11px;line-height:1.6;color:#b54b43;margin:7px 0 0}
 .country-color-row{display:flex;justify-content:space-between;align-items:center;margin-top:21px}.country-color-row .country-field{margin:0}

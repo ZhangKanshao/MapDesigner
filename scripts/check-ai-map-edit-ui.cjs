@@ -220,7 +220,7 @@ async function main() {
       assert.deepEqual(layers, [game+'-game-ground.webp', game+'-game-ocean.webp', game+'-relief.png']);
     }
     await checkTextures('eu5');
-    for (const key of ['ck3-867','ck3-1066','ck3-1178','vic3','hoi4']) {
+    for (const key of ['ck3-867','ck3-1066','ck3-1178','eu4','vic3','hoi4']) {
       const game = key.split('-')[0];
       await page.evaluate(key => mapFiles.switchTemplate({key, fresh:true}), key);
       await page.waitForFunction(key => window.MapTemplate?.key === key && window.MapProject &&
@@ -230,6 +230,7 @@ async function main() {
       const initial = await getState();
       const [district, area, seat, plot] = {
         ck3:['米德尔塞克斯','county:c_middlesex','barony:b_london',1527],
+        eu4:['伦敦','area:home_counties_area','province:236',236],
         vic3:['伦敦周边','state:STATE_HOME_COUNTIES','province:x7543C8',18819],
         hoi4:['大伦敦区','state:126','province:6103',6103],
       }[game];

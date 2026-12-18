@@ -1,19 +1,22 @@
 (() => {
-  const defaults={enabled:true,font:'kaiti',color:'#263747',opacity:75,groupOpacity:50,enclaveNaming:true};
+  const defaults={enabled:true,groupsEnabled:true,capitalsEnabled:true,enclaveNaming:true,font:'kaiti',color:'#263747',opacity:75,groupOpacity:50};
   const storageKey=`mapdesigner.${window.MapTemplate.key}.country-labels.v1`;
   const fonts=window.MapSettingsDefaults.fonts;
-  const toggle=document.getElementById('toggle-country-labels');
+  const toggle=document.getElementById('map-labels-button');
+  const menu=document.getElementById('map-labels-menu');
+  const options=menu.querySelectorAll('[data-label-setting]');
   const layer=document.getElementById('country-name-layer'),ctx=layer.getContext('2d');
   const buffer=document.createElement('canvas');
   const fontInput=document.getElementById('country-label-font'),colorInput=document.getElementById('country-label-color'),hexInput=document.getElementById('country-label-color-hex');
   const opacityInput=document.getElementById('country-label-opacity'),opacityValue=document.getElementById('country-label-opacity-value');
   const groupOpacityInput=document.getElementById('group-label-opacity'),groupOpacityValue=document.getElementById('group-label-opacity-value');
-  const enclaveToggle=document.getElementById('enclave-naming');
   const status=document.getElementById('country-label-status');
   let state={...defaults},revision=0,placements=[],busy=false,failure=null,timer=0,frame=0,geometryPromise=null,worker=null,lastJob=null;
   function validate(value) {
     if(!value || typeof value!=='object' || typeof value.enabled!=='boolean' || !Object.hasOwn(fonts,value.font) || typeof value.color!=='string' || !/^#[0-9a-f]{6}$/i.test(value.color) || !Number.isInteger(value.opacity) || value.opacity<0 || value.opacity>100) throw new Error('国家名称设置无效。');
-    if(value.enclaveNaming!==undefined && typeof value.enclaveNaming!=='boolean') throw new Error('飞地命名设置无效。');
+    for(const key of ['groupsEnabled','capitalsEnabled','enclaveNaming']){
+      if(value[key]!==undefined && typeof value[key]!=='boolean') throw new Error('地图标注设置无效。');
+    }
     const groupOpacity = value.groupOpacity === undefined ? defaults.groupOpacity : value.groupOpacity;
     if (!Number.isInteger(groupOpacity) || groupOpacity < 0 || groupOpacity > 100) throw new Error('集团名称不透明度无效。');
     const annotations = value.annotations ?? {};
@@ -23,7 +26,12 @@
           Math.abs(item.x)>65536 || Math.abs(item.y)>65536 || item.size<1 || item.size>4096 || Math.abs(item.angle)>180 || item.spacing<-.2 ||
           item.spacing>3 || !Number.isInteger(item.wrap) || item.wrap<0 || item.wrap>100 || typeof item.hidden!=='boolean') throw Error('手动标注无效。');
     }
-    return {...(Object.keys(annotations).length ? {annotations} : {}),enabled:value.enabled,font:value.font,color:value.color.toLowerCase(),opacity:value.opacity,groupOpacity,enclaveNaming:value.enclaveNaming??defaults.enclaveNaming};
+    // In older snapshots enabled hid all text, but never the capital stars.
+    const legacy=value.groupsEnabled===undefined;
+    return {...(Object.keys(annotations).length ? {annotations} : {}),enabled:value.enabled,
+      groupsEnabled:value.groupsEnabled??value.enabled,capitalsEnabled:value.capitalsEnabled??true,
+      enclaveNaming:(!legacy||value.enabled)&&(value.enclaveNaming??true),
+      font:value.font,color:value.color.toLowerCase(),opacity:value.opacity,groupOpacity};
   }
   try{const saved=localStorage.getItem(storageKey);if(saved)state=validate(JSON.parse(saved));}catch{}
   for(const option of document.getElementById('settings-font').options)fontInput.append(option.cloneNode(true));
@@ -31,10 +39,8 @@
     fontInput.value=value.font;colorInput.value=hexInput.value=value.color;
     opacityInput.value=value.opacity;opacityValue.value=`${value.opacity}%`;
     groupOpacityInput.value=value.groupOpacity;groupOpacityValue.value=`${value.groupOpacity}%`;
-    enclaveToggle.setAttribute('aria-checked',String(value.enclaveNaming));
   }
-  function readSettings(){return validate({...state,font:fontInput.value,color:hexInput.value.trim(),opacity:Number(opacityInput.value),groupOpacity:Number(groupOpacityInput.value),enclaveNaming:enclaveToggle.getAttribute('aria-checked')==='true'});}
-  enclaveToggle.addEventListener('click',()=>enclaveToggle.setAttribute('aria-checked',String(enclaveToggle.getAttribute('aria-checked')!=='true')));
+  function readSettings(){return validate({...state,font:fontInput.value,color:hexInput.value.trim(),opacity:Number(opacityInput.value),groupOpacity:Number(groupOpacityInput.value)});}
   colorInput.addEventListener('input',()=>{hexInput.value=colorInput.value;});
   hexInput.addEventListener('input',()=>{if(/^#[0-9a-f]{6}$/i.test(hexInput.value))colorInput.value=hexInput.value;});
   opacityInput.addEventListener('input',()=>{opacityValue.value=`${opacityInput.value}%`;});
@@ -43,20 +49,29 @@
     const previous=state,next=validate(value);
     if(Object.keys(next).every(key=>next[key]===previous[key]) && previous.annotations===next.annotations)return;
     window.dispatchEvent(new Event('project-edited'));
-    state=next;toggle.setAttribute('aria-checked',String(!state.enabled));
+    state=next;syncOptions();
     try{localStorage.setItem(storageKey,JSON.stringify(state));}catch{}
-    if(next.enabled!==previous.enabled || next.font!==previous.font || next.enclaveNaming!==previous.enclaveNaming ||
+    if(next.capitalsEnabled!==previous.capitalsEnabled)window.dispatchEvent(new Event('capital-visibility-changed'));
+    if(next.enabled!==previous.enabled || next.groupsEnabled!==previous.groupsEnabled || next.font!==previous.font || next.enclaveNaming!==previous.enclaveNaming ||
       Boolean(next.opacity)!==Boolean(previous.opacity) || Boolean(next.groupOpacity)!==Boolean(previous.groupOpacity))invalidate();
     else scheduleDraw();
   }
-  toggle.setAttribute('aria-checked',String(!state.enabled));
-  toggle.addEventListener('click',()=>restore({...state,enabled:!state.enabled}));
+  function syncOptions(){for(const option of options)option.checked=state[option.dataset.labelSetting];}
+  syncOptions();
+  for(const option of options)option.addEventListener('change',()=>restore({...state,[option.dataset.labelSetting]:option.checked}));
+  for(const element of [menu,toggle])element.addEventListener('keydown',event=>{
+    if(event.key==='Escape' && menu.matches(':popover-open'))event.stopPropagation();
+  });
+  document.getElementById('focus-map').addEventListener('click',()=>menu.hidePopover());
+  window.addEventListener('hashchange',()=>menu.hidePopover());
   function clear(){ctx.clearRect(0,0,layer.width,layer.height);layer.dataset.labelCount='0';}
   function scheduleDraw(){if(!frame)frame=requestAnimationFrame(()=>{frame=0;draw();});}
-  function markBusy(value){busy=value;layer.dataset.rendered=String(!value);toggle.setAttribute('aria-busy',String(value));toggle.title=value?'正在排布国名与集团名…':'隐藏或显示国名与集团名';}
+  function markBusy(value){busy=value;layer.dataset.rendered=String(!value);toggle.setAttribute('aria-busy',String(value));toggle.title=value?'正在排布地图标注…':'选择要显示的地图标注';}
+  function showCountries(){return state.opacity && (state.enabled || state.enclaveNaming);}
+  function showGroups(){return state.groupOpacity && state.groupsEnabled;}
   function invalidate(){
     ++revision;failure=null;placements=[];clear();clearTimeout(timer);if(worker)worker.postMessage({type:'cancel',revision});
-    if(!state.enabled || (!state.opacity && !state.groupOpacity)){markBusy(false);scheduleDraw();return;}
+    if(!showCountries() && !showGroups()){markBusy(false);scheduleDraw();return;}
     markBusy(true);timer=setTimeout(()=>rebuild(revision),80);
   }
   async function geometry(){
@@ -190,14 +205,14 @@
       const countries=window.CountryStore.displayList().filter(country=>country.name.trim());
       const owners=window.MapPainting.displayOwners();
       const owned=new Set(Object.values(owners));
-      const named=state.opacity ? countries.filter(country=>owned.has(country.id)) : [];
-      const groups=state.groupOpacity ? window.GroupStore.list().filter(group=>group.memberIds.some(id=>owned.has(id))) : [];
+      const named=showCountries() ? countries.filter(country=>owned.has(country.id)) : [];
+      const groups=showGroups() ? window.GroupStore.list().filter(group=>group.memberIds.some(id=>owned.has(id))) : [];
       if(!named.length&&!groups.length){accept(rev,[]);return;}
       await document.fonts.load(`600 100px ${fonts[state.font]}`,[...named.map(window.CountryStore.fullName),...groups.map(group=>group.name)].join(''));
       const data=await geometry();if(rev!==revision)return;
       const enclaves = state.enclaveNaming && named.length ? await prepareEnclaves(owners, named) : null;
       if(rev!==revision)return;
-      const request={owners,enclaves,countries:named.map(country=>({id:country.id,capital:country.capital,layouts:layoutsForName(window.CountryStore.fullName(country)),enclaveLayouts:country.enclaveLayouts})),
+      const request={owners,enclaves,mainlandNames:state.enabled,countries:named.map(country=>({id:country.id,capital:country.capital,layouts:layoutsForName(window.CountryStore.fullName(country)),enclaveLayouts:country.enclaveLayouts})),
         groups:groups.map(group=>({id:group.id,color:group.color,memberIds:group.memberIds,layouts:layoutsForName(group.name)}))};
       lastJob={revision:rev,geometry:data,request};
       const agent=getWorker(data);
@@ -205,7 +220,6 @@
     }catch(error){fail(rev,error);}
   }
   function renderLabels(target, scratch, view, settings, labels) {
-    if (!settings.enabled) return 0;
     const countryCount = renderLabelLayer(target, scratch, view, settings, labels, false);
     return countryCount + renderLabelLayer(target, scratch, view, settings, labels, true);
   }

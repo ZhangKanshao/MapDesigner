@@ -176,6 +176,7 @@
   }
 
   function render() {
+    document.getElementById('group-count').textContent = groups.length;
     const scrollTop = scroll.scrollTop;
     const rows = groups.map(group => {
       const row = document.createElement('li');
@@ -193,6 +194,7 @@
       const label = document.createElement('span');
       label.className = 'country-name';
       label.textContent = group.name;
+      button.title = `${group.name} · ${group.memberIds.length} 个成员国`;
       button.append(swatch, label);
       row.append(button);
       for (const [action, symbol, description] of [['add', '＋', '添加成员'], ['remove', '−', '移除成员']]) {

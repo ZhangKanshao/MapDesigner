@@ -216,8 +216,7 @@
   });
   window.addEventListener('country-selection', event => {
     mode = event.detail.id ? 'paint' : 'pan';
-    const selected = window.CountryStore.list().find(country => country.id === event.detail.id);
-    status.textContent = selected ? `着色：${window.CountryStore.fullName(selected) || '未命名国家'}` : '';
+    status.textContent = '';
     updateTools();
   });
   eraseButton.addEventListener('click', () => {
@@ -248,10 +247,7 @@
         remember({ label, changes, countries: before, groups: event.detail.groupsBefore });
       }
       persist();
-      if (mode === 'paint') {
-        const selected = window.CountryStore.list().find(country => country.id === window.CountryStore.selected());
-        status.textContent = selected ? `着色：${window.CountryStore.fullName(selected) || '未命名国家'}` : '';
-      }
+      if (mode === 'paint') status.textContent = '';
       scheduleRender();
     };
     if (event.detail?.before) enqueue(apply); else apply();

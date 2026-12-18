@@ -100,6 +100,7 @@ body :is(button,input,textarea,select,h1,h2,h3){font-family:inherit}
 
 .template-grid{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}
 .ck3-preview{background-image:url('../assets/maps/ck3/basemap-preview.png')}
+.eu4-preview{background:#b9dfee url('../assets/maps/eu4/basemap-preview.png') center/contain no-repeat}
 .hoi4-preview{background:#b9dfee url('../assets/maps/hoi4/basemap-preview.png') center/contain no-repeat}
 .vic3-preview{background:#b9dfee url('../assets/maps/vic3/basemap-preview.png') center/contain no-repeat}
 #ck3-date-dialog{width:430px;max-width:calc(100vw - 40px);padding:0;border:1px solid #dce2e8;border-radius:12px;color:#253046;background:#fff}

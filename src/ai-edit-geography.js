@@ -27,7 +27,7 @@
       }))
     ].map(place => ({
       ...place,
-      terms: [...new Set([place.name, place.key, place.ref, place.key.replace(/^(?:[bcdke]|STATE|region)_/, '').replace(/_(area|province|region|subcontinent|continent)$/, '').replaceAll('_', ' ')].filter(Boolean).map(normalize))],
+      terms: [...new Set([place.name, place.key, place.ref, place.key.replace(/^(?:[bcdke]|STATE|region)_/, '').replace(/_(area|province|region|superregion|subcontinent|continent)$/, '').replaceAll('_', ' ')].filter(Boolean).map(normalize))],
       qualified: normalize([...place.parentNames, place.level, place.name, place.key].filter(Boolean).join('/'))
     }));
     if (!modern) return places;

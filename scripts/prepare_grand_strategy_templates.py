@@ -196,14 +196,14 @@ def save_palette_image(target, filename, pixels, embed=True):
                  data)
 
 
-def build(key, source):
+def build(key, source, levels=LEVELS):
     province_path, river_path, records, group_names = source
     target = ROOT / 'assets/maps' / key
     for folder in ('lookup', 'palette'):
         (target / folder).mkdir(parents=True, exist_ok=True)
     groups = {level: [None] + [[key, names[key]] for key in sorted(names)]
-              for level, names in zip(LEVELS, group_names)}
-    group_indexes = [{record[0]: i for i, record in enumerate(groups[level]) if record} for level in LEVELS]
+              for level, names in zip(levels, group_names, strict=True)}
+    group_indexes = [{record[0]: i for i, record in enumerate(groups[level]) if record} for level in levels]
     max_id = max(record[0] for record in records)
     if max_id >= np.iinfo(np.uint16).max:
         raise ValueError('Too many province IDs for the vector format')
@@ -218,7 +218,8 @@ def build(key, source):
         kinds[pid] = kind
         if location:
             code, name, parents = location
-            locations[pid] = [code, name, [indexes[parent] for indexes, parent in zip(group_indexes, parents)]]
+            locations[pid] = [code, name, [indexes[parent] if parent is not None else 0
+                                           for indexes, parent in zip(group_indexes, parents, strict=True)]]
     with Image.open(province_path) as raw, Image.open(river_path) as rivers:
         width, height = raw.size
         if rivers.size != raw.size or rivers.mode != 'P':
@@ -261,7 +262,7 @@ def build(key, source):
             rows.append(np.column_stack((ends, row[np.r_[0, ends[:-1]]])).ravel().tolist())
         write_js(target / f'lookup/band-{band}.js', f'window.MapDesignerData.bands[{band}]', rows)
     metadata = {'width': width, 'height': height, 'bandHeight': BAND_HEIGHT, 'locations': locations,
-                'groups': groups, 'parentOrder': LEVELS}
+                'groups': groups, 'parentOrder': levels}
     write_js(target / 'lookup/meta.js', 'window.MapDesignerData.meta', metadata)
     write_js(target / 'lookup/paint-meta.js', 'window.MapDesignerData.paintMeta', {'kinds': kinds.tolist()})
     digest = hashlib.sha256(json_text(metadata).encode('utf-8'))

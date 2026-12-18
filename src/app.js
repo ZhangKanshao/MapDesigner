@@ -181,6 +181,12 @@ function renderBreadcrumb(page) {
     }
     const link = document.createElement('a');
     link.href = `#${entry.route}`; link.textContent = entry.label;
+    if (entry.route === 'home') {
+      link.className = 'brand';
+      link.textContent = 'MapDesigner';
+      link.setAttribute('aria-label', 'MapDesigner 首页');
+      link.title = '首页';
+    }
     if (entry.id) link.id = entry.id;
     if (index === entries.length - 1) link.setAttribute('aria-current', 'page');
     breadcrumb.append(link);
@@ -206,7 +212,7 @@ image.addEventListener('error', () => {
   message.textContent = `底图加载失败，请检查 ${window.MapTemplate.assetRoot}/basemap.png 是否存在，然后刷新页面。`;
 });
 document.getElementById('create-map').addEventListener('click', () => { location.hash = 'templates'; });
-for (const key of ['eu5', 'hoi4', 'vic3']) {
+for (const key of ['eu5', 'eu4', 'hoi4', 'vic3']) {
   const button = document.getElementById(`choose-${key}`);
   button.addEventListener('click', async () => {
     button.disabled = true;

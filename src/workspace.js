@@ -23,6 +23,7 @@
     resume.hidden = !active && !drafts.length;
     resume.querySelector('p').textContent = active ? title + ' · ' + MapTemplate.label : drafts[0]?.caption || drafts[0]?.title || '';
     $('project-title').textContent = title;
+    $('project-title').title = title;
     for (const row of document.querySelectorAll('.draft-row')) row.remove();
     const section = $('draft-list');
     for (const item of drafts.filter(d => d.key !== key)) {
@@ -127,7 +128,7 @@
       return false;
     }
   }
-  for (const id of ['choose-eu5','choose-hoi4','choose-vic3','create-ck3-map','load-selected-snapshot']) {
+  for (const id of ['choose-eu5','choose-eu4','choose-hoi4','choose-vic3','create-ck3-map','load-selected-snapshot']) {
     const button = $(id);
     let allowed = false;
     button.addEventListener('click', async event => {
@@ -143,7 +144,8 @@
     const brush = MapPainting.brush(), country = CountryStore.list().find(c => c.id === brush.country);
     $('active-tool').textContent = CountryCapitals.selected() ? '指定首都' :
       brush.mode === 'erase' ? '擦除' :
-      country ? '画笔 · ' + (CountryStore.fullName(country) || '未命名') : '单击查看国家';
+      country ? '当前画笔　' + (CountryStore.fullName(country) || '未命名') : '单击查看国家';
+    $('active-tool').classList.toggle('has-brush', brush.mode === 'paint' && !CountryCapitals.selected());
   }
   for (const name of ['country-selection','capital-mode-change','territories-changed','editor-reset']) window.addEventListener(name, tool);
   $('erase-map').addEventListener('click', tool);
@@ -160,7 +162,7 @@
   viewport.addEventListener('scroll', moved);
   $('focus-map').onclick = () => {
     const focus = $('map').classList.toggle('focus-mode');
-    $('focus-map').textContent = focus ? '退出专注' : '专注';
+    $('focus-map').querySelector('span').textContent = focus ? '退出专注' : '专注';
   };
   window.addEventListener('keydown', e => {
     if (e.key === 'F8' && !$('map').hidden && !document.querySelector('dialog[open]')) $('focus-map').click();

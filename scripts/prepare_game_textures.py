@@ -18,6 +18,7 @@ OUTPUT = MAPS / 'styles'
 INSTALLS = {
     'ck3': 'Crusader Kings III',
     'eu5': 'Europa Universalis V',
+    'eu4': 'Europa Universalis IV',
     'vic3': 'Victoria 3',
     'hoi4': 'Hearts of Iron IV',
 }
@@ -198,7 +199,12 @@ def material_detail(terrain, colormap, map_size):
 
 
 def other_layers(key, install):
-    if key == 'hoi4':
+    if key == 'eu4':
+        map_path = install / 'map'
+        water_map = map_path / 'rivers.bmp'
+        colormap = map_path / 'terrain/colormap_summer.dds'
+        water = map_path / 'terrain/colormap_water.dds'
+    elif key == 'hoi4':
         map_path = install / 'map'
         water_map = map_path / 'rivers.bmp'
         colormap = map_path / 'terrain/colormap_rgb_cityemissivemask_a.dds'

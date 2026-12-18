@@ -6,7 +6,7 @@ const projectFiles = require('./project-files.cjs');
 const globalSettings = require('./global-settings.cjs');
 const root = path.resolve(__dirname, '..');
 const port = Number(process.env.MAPDESIGNER_PREVIEW_PORT || 4173);
-const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.webp': 'image/webp' };
+const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml' };
 http.createServer(async (request, response) => {
   let pathname;
   try { pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname); }
@@ -63,7 +63,7 @@ http.createServer(async (request, response) => {
   }
   const file = path.resolve(root, '.' + (pathname === '/' ? '/index.html' : pathname));
   const relative = path.relative(root, file);
-  const allowed = relative === 'index.html' || relative.startsWith('src' + path.sep) || relative.startsWith('output' + path.sep + 'maps' + path.sep) || ['eu5', 'ck3', 'hoi4', 'vic3', 'styles', 'scenarios'].some(folder => relative.startsWith(path.join('assets', 'maps', folder) + path.sep));
+  const allowed = relative === 'index.html' || relative.startsWith('src' + path.sep) || relative.startsWith('output' + path.sep + 'maps' + path.sep) || ['eu5', 'eu4', 'ck3', 'hoi4', 'vic3', 'styles', 'scenarios'].some(folder => relative.startsWith(path.join('assets', 'maps', folder) + path.sep));
   if (!allowed || relative.startsWith('..')) { response.writeHead(403).end(); return; }
   fs.stat(file, (error, stat) => {
     if (error || !stat.isFile()) { response.writeHead(404).end(); return; }

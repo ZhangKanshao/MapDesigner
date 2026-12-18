@@ -31,7 +31,9 @@ async function check(page,kind){
  assert.deepEqual(await page.evaluate(()=>MapPainting.capture()),modelBefore);assert.deepEqual(await page.evaluate(()=>MapView.capture()),viewBefore);
  await page.locator('#map-zoom').fill('300');await page.evaluate(()=>{const v=document.querySelector('#map-viewport');v.scrollLeft=10;v.scrollTop=10;});await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
  const secondBytes=Buffer.from(await page.evaluate(()=>MapProject.capturePNG()),'base64');await fs.writeFile(path.join(directory,'whole-second.png'),secondBytes);const second=await inspect(secondBytes,points);assert.equal(second.hash,first.hash,'full PNG must not depend on viewport or zoom');
- await page.locator('#toggle-boundaries').click();await page.waitForFunction(()=>loadedBoundariesHidden);await page.locator('#toggle-country-labels').click();const third=await inspect(Buffer.from(await page.evaluate(()=>MapProject.capturePNG()),'base64'),points);
+ await page.locator('#toggle-boundaries').selectOption('hidden');await page.waitForFunction(()=>loadedBoundariesHidden);
+ await page.click('#map-labels-button');await page.locator('#map-labels-menu').getByLabel('国家名称').uncheck();await page.click('#map-labels-button');
+ const third=await inspect(Buffer.from(await page.evaluate(()=>MapProject.capturePNG()),'base64'),points);
  for(let i=3+probes.capitals.length;i<3+probes.capitals.length+probes.borders.length;i++)assert.ok(third.pixels[i].some((c,j)=>j<3&&c>20),'hidden border should not remain black');
  const nameStart=3+probes.capitals.length+probes.borders.length;assert.ok(probes.names.some((_,i)=>String(first.pixels[nameStart+i])!==String(third.pixels[nameStart+i])),'name switch must affect exported names');
  assert.deepEqual(errors,[]);console.log(kind+': full 16384×8192 PNG, remote territories, capitals, names/borders, zoom independence and unchanged editing state passed; bytes='+first.bytes);

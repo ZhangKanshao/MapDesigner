@@ -161,18 +161,24 @@
       const pieces=(byOwner.get(ownerIds.get(country.id))||[]).sort((a,b)=>b.mass-a.mass);
       if(!pieces.length||!country.layouts.length)continue;
       const owner=ownerIds.get(country.id),hasCapital=capitalOwners.has(owner);
+      const needsEnclaves=request.enclaves && enclaveOwners.has(owner) && pieces.length>1;
+      if(request.mainlandNames===false && !needsEnclaves)continue;
       let capitalPiece=hasCapital?capitalPieces.get(owner):null;
       if(capitalPiece&&!Number.isFinite(capitalPiece.capitalDistance))capitalPiece=null;
       if(hasCapital&&!capitalPiece){const nearby=nearCapitalPieces.get(owner);if(nearby?.capitalNear<=16)capitalPiece=nearby;}
       // A designated capital outranks overseas landmass size. If its tiny location cannot be fitted, hide the name instead of moving it to a colony.
       if(hasCapital&&!capitalPiece)continue;
+      if(request.mainlandNames===false && capitalPiece){
+        enclaveJobs.push({country,pieces,mainland:[capitalPiece]});
+        continue;
+      }
       const chosen=hasCapital?[capitalPiece]:groupPieces(pieces),main=fitCountryName([hasCapital?capitalPiece:pieces[0]],country.layouts,environment);
       const combined=!hasCapital&&chosen.length>1?fitCountryName(chosen,country.layouts,environment):null;
       // Important nearby pieces get a joint title; a remote or impractical group falls back to its mainland.
       const combinedSize=combined?.originalSize||combined?.size,mainSize=main?.originalSize||main?.size;
       const fitted=combined&&(!main||combinedSize>=mainSize*.6)?combined:main;
-      if(fitted)appendLabel(country,fitted,pieces.reduce((a,p)=>a+p.mass,0));
-      if (request.enclaves && enclaveOwners.has(owner)) enclaveJobs.push({country, pieces, mainland:fitted?.pieces || [capitalPiece || pieces[0]]});
+      if(fitted && request.mainlandNames!==false)appendLabel(country,fitted,pieces.reduce((a,p)=>a+p.mass,0));
+      if (needsEnclaves) enclaveJobs.push({country, pieces, mainland:fitted?.pieces || [capitalPiece || pieces[0]]});
       if (Date.now() >= nextYield) {
         await pause();
         nextYield = Date.now() + 12;

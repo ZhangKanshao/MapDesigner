@@ -1,0 +1,1 @@
+window.EU4Template={"width":5632,"height":2048,"project":{"id":"eu4","sourceFingerprint":"5ee3305e048b057469a2ddfc680b4ef6b5f15bd88e6bbd40caa1fcfae75e1f50"}};

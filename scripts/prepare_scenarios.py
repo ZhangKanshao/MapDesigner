@@ -200,7 +200,8 @@ def preview(sc, countries):
             colors[c['id']] = bytes((v*9+255)//10 for v in colors[top])
     palette = [colors.get(sc.owners.get(i), (b'\xff\xff\xff', b'\xb9\xdf\xee', b'\xde\xde\xde')[kind])
                for i,kind in enumerate(sc.kinds)]
-    w, h = 600, 300
+    w = 600
+    h = round(w * sc.meta['height'] / sc.meta['width']) if sc.key.startswith('eu4-') else 300
     pixels = bytearray()
     band = -1
     for row in range(h):
@@ -251,7 +252,7 @@ class Scenario:
         if game == 'ck3':
             self.project = lookup(root / 'templates.js')[str(year)]
             root /= str(year)
-        elif game == 'eu5':
+        elif game in ('eu5', 'eu4'):
             self.project = lookup(root / 'project-meta.js')
         else:
             self.project = lookup(MAPS / 'hoi4/templates.js')[game]['project']
@@ -294,7 +295,7 @@ class Scenario:
                 tag = parent
         capital_ids = {pid for tag, pid in self.capitals.items() if self.owners.get(pid) == tag}
         points = markers(self.folder, capital_ids, self.marker_positions)
-        if self.key.startswith(('vic3-', 'ck3-')) and len(points) != len(held):
+        if self.key.startswith(('vic3-', 'ck3-', 'eu4-')) and len(points) != len(held):
             raise ValueError(f'{self.key}: every starting ruler needs a distinct capital on their own land')
         countries = []
         used_names = set()

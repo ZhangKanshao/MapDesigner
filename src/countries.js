@@ -9,6 +9,11 @@
   const descriptionInput = document.getElementById('country-description');
   const relationSelect = document.getElementById('country-relation');
   const suzerainSelect = document.getElementById('country-suzerain');
+  const pickSuzerain = document.getElementById('pick-suzerain');
+  const pickBar = document.getElementById('suzerain-pick-bar');
+  const pickStatus = document.getElementById('suzerain-pick-status');
+  const mapPage = document.getElementById('map');
+  let suzerainPick = null;
   const groupChoices = document.getElementById('country-groups');
   const swatch = document.getElementById('country-color-swatch');
   const infoBrush = document.getElementById('country-info-brush');
@@ -239,6 +244,8 @@
     const list = document.getElementById('country-list');
     const rows = document.createDocumentFragment();
     const shownColors = displayColors();
+    document.getElementById('country-count').textContent = countries.length;
+    document.getElementById('active-tool').style.setProperty('--brush-color', shownColors.get(selectedId) || '');
     const { children, depths } = hierarchy(countries);
     let skipBelow = Infinity;
     const names = new Map();
@@ -487,6 +494,7 @@
   }
   window.CountryStore = {
     displayColors, fullName, normalizedName, availableColor,
+    pickingSuzerain: () => Boolean(suzerainPick),
     hierarchy,
     borderRoots: () => new Map(politicalView().roots),
     maxDepth: (tributariesAsVassals = window.MapAppearance.capture().tributariesAsVassals) =>
@@ -596,6 +604,8 @@
     if (relationSelect.disabled) relationSelect.value = '';
     else if (!relationSelect.value) relationSelect.value = 'vassal';
     suzerainSelect.labels[0].textContent = relationSelect.value === 'tributary' ? '朝贡对象' : '直属宗主国';
+    pickSuzerain.title = '在地图上点选' + (relationSelect.value === 'tributary' ? '朝贡对象' : '宗主国');
+    pickSuzerain.setAttribute('aria-label', pickSuzerain.title);
   }
   relationSelect.addEventListener('change', updateRelation);
 
@@ -610,6 +620,7 @@
       suzerainSelect.add(new Option(label, country.id));
     }
     suzerainSelect.value = existing?.suzerainId || '';
+    pickSuzerain.disabled = suzerainSelect.options.length <= 1;
     relationSelect.value = existing?.tributary ? 'tributary' : 'vassal';
     updateRelation();
     displayError('country-suzerain-error', '');
@@ -642,12 +653,77 @@
   }
 
   suzerainSelect.addEventListener('change', () => {
+    displayError('country-suzerain-error', '');
     updateRelation();
     const parent = suzerainSelect.value;
     if (!parent) return;
     const selectedGroups = window.GroupStore.membershipsOf(parent);
     for (const checkbox of groupChoices.querySelectorAll('input')) checkbox.checked = selectedGroups.has(checkbox.value);
   });
+
+  // Suspend the form without committing or rebuilding its draft.
+  pickSuzerain.addEventListener('click', () => {
+    suzerainPick = {scroll:form.scrollTop, request:0};
+    dialog.close();
+    mapPage.classList.add('picking-suzerain');
+    mapPage.querySelector('.map-tools').inert = true;
+    pickBar.hidden = false;
+    pickStatus.textContent = '点击目标国家的领土选择' + suzerainSelect.labels[0].textContent + '，可拖动或缩放地图。';
+    viewport.focus({preventScroll:true});
+  });
+  function finishSuzerainPick(resume = true) {
+    if (!suzerainPick) return;
+    const {scroll} = suzerainPick;
+    suzerainPick = null;
+    stopMapDrag();
+    endMapHover();
+    mapPage.classList.remove('picking-suzerain');
+    mapPage.querySelector('.map-tools').inert = false;
+    pickBar.hidden = true;
+    if (resume) {
+      dialog.showModal();
+      form.scrollTop = scroll;
+      suzerainSelect.focus({preventScroll:true});
+    }
+  }
+  document.getElementById('cancel-suzerain-pick').addEventListener('click', () => finishSuzerainPick());
+  for (const type of ['hashchange','editor-reset']) window.addEventListener(type, () => finishSuzerainPick(false));
+  window.addEventListener('keydown', event => {
+    if (!suzerainPick) return;
+    event.stopImmediatePropagation();
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      finishSuzerainPick();
+    }
+  }, true);
+  window.addEventListener('map-click', async event => {
+    const pick = suzerainPick;
+    if (!pick) return;
+    event.stopImmediatePropagation();
+    const request = ++pick.request;
+    try {
+      const point = await MapPainting.locationAtPoint(event.detail);
+      await MapPainting.whenIdle();
+      if (pick !== suzerainPick || request !== pick.request) return;
+      const owner = point && point.kind !== 1 && CountryStore.displayId(MapPainting.ownerOf(point.id));
+      if (!owner) {
+        pickStatus.textContent = '请点击已着色的国家领土。';
+        return;
+      }
+      // The dropdown already excludes the current country and its entire subtree.
+      if (!Array.from(suzerainSelect.options).some(option => option.value === owner)) {
+        pickStatus.textContent = '不能选择本国或下级国家，请重新点选。';
+        return;
+      }
+      if (suzerainSelect.value !== owner) {
+        suzerainSelect.value = owner;
+        suzerainSelect.dispatchEvent(new Event('change', {bubbles:true}));
+      }
+      finishSuzerainPick();
+    } catch (error) {
+      if (pick === suzerainPick && request === pick.request) pickStatus.textContent = '无法识别国家，请重新点选。';
+    }
+  }, true);
 
   function openCountry(existing = null) {
     stopMapDrag();

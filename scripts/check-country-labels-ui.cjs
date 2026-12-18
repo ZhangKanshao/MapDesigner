@@ -6,9 +6,10 @@ const root=path.resolve(__dirname,'..'),run=Date.now();
 async function check(page,kind){
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.waitForFunction(()=>document.querySelector('#basemap').naturalWidth===16384);
- assert.equal(await page.locator('#toggle-country-labels').getAttribute('aria-checked'),'false');
- assert.equal(await page.locator('#toggle-country-labels').getAttribute('aria-label'),'隐藏国名');assert.equal(await page.evaluate(()=>CountryLabels.capture().font),'kaiti');assert.equal(await page.evaluate(()=>CountryLabels.capture().enabled),true);
- await page.locator('#toggle-country-labels').click();assert.equal(await page.locator('#toggle-country-labels').getAttribute('aria-checked'),'true');assert.equal(await page.evaluate(()=>CountryLabels.capture().enabled),false);
+ const names=page.locator('#map-labels-menu').getByLabel('国家名称');
+ const toggleNames=async()=>{await page.click('#map-labels-button');await names.click();await page.click('#map-labels-button');};
+ assert.equal(await names.isChecked(),true);assert.equal(await page.evaluate(()=>CountryLabels.capture().font),'kaiti');assert.equal(await page.evaluate(()=>CountryLabels.capture().enabled),true);
+ await toggleNames();assert.equal(await names.isChecked(),false);assert.equal(await page.evaluate(()=>CountryLabels.capture().enabled),false);
  assert.equal(await page.evaluate(()=>CountryLabels.capture().opacity),75);
  const wordUnits=await page.evaluate(()=>({single:CountryLabels.layoutsForName('Deutschland')[0].units,multi:CountryLabels.layoutsForName('United Kingdom')[0].units.map(u=>u.text),chinese:CountryLabels.layoutsForName('越南')[0].units.map(u=>u.text)}));assert.equal(wordUnits.single,null);assert.deepEqual(wordUnits.multi,['United','Kingdom']);assert.deepEqual(wordUnits.chinese,['越','南']);
  const breaks=await page.evaluate(()=>({four:CountryLabels.layoutsForName('中华帝国').map(l=>l.lines),five:CountryLabels.layoutsForName('大中华帝国').map(l=>l.lines),latin:CountryLabels.layoutsForName('United Northern Republic').map(l=>({lines:l.lines,ratio:l.width/l.height}))}));
@@ -27,7 +28,7 @@ async function check(page,kind){
  await page.locator('#country-label-color-hex').fill('#334155');await page.locator('#country-label-opacity').fill('50');
  assert.equal(await page.locator('#country-label-opacity-value').textContent(),'50%');
  await page.locator('#save-map-settings').click();await page.waitForFunction(()=>document.querySelector('#map-settings-status').textContent.startsWith('设置已保存')&&!document.querySelector('#save-map-settings').disabled);await page.locator('#close-map-settings').click();
- const start=Date.now();await page.locator('#toggle-country-labels').click();await page.evaluate(()=>CountryLabels.waitForRender());
+ const start=Date.now();await toggleNames();await page.evaluate(()=>CountryLabels.waitForRender());
  const placements=await page.evaluate(()=>CountryLabels.placements());
  console.log(kind+' layout time '+(Date.now()-start)+'ms, names '+placements.map(l=>l.id+':'+l.layout.lines.join('/')).join(', '));
  assert.ok(placements.some(l=>l.id==='china'));assert.ok(placements.some(l=>l.id==='france'));
@@ -61,13 +62,13 @@ async function check(page,kind){
  const saved=await page.evaluate(()=>MapProject.capture());assert.equal(saved.countryLabels.enabled,true);assert.equal(saved.countryLabels.font,'kaiti');assert.equal(saved.countryLabels.opacity,50);
  if(kind!=='file'){
  const withNames=Buffer.from(await page.evaluate(()=>MapProject.capturePNG()),'base64');
- await page.locator('#toggle-country-labels').click();await page.evaluate(()=>CountryLabels.waitForRender());
+ await toggleNames();await page.evaluate(()=>CountryLabels.waitForRender());
  const without=Buffer.from(await page.evaluate(()=>MapProject.capturePNG()),'base64');
  const decode=async bytes=>{const im=await loadImage(bytes),c=createCanvas(im.width,im.height);const ctx=c.getContext('2d');ctx.drawImage(im,0,0);return ctx.getImageData(0,0,im.width,im.height).data;};
  const a=await decode(withNames),b=await decode(without);let changed=0;for(let i=0;i<a.length;i+=4)if(Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2])>10)changed++;
  assert.ok(changed>30,'PNG must include country names when enabled');
  }
- await page.evaluate(snapshot=>MapProject.openText(JSON.stringify(snapshot)),saved);assert.equal(await page.locator('#toggle-country-labels').getAttribute('aria-checked'),'false');
+ await page.evaluate(snapshot=>MapProject.openText(JSON.stringify(snapshot)),saved);assert.equal(await names.isChecked(),true);
  assert.deepEqual(await page.evaluate(()=>CountryLabels.capture()),saved.countryLabels);
  const beforeSize=(await page.evaluate(()=>CountryLabels.placements())).find(l=>l.id==='china').fontSize;
  // Removing almost all territory clears stale labels immediately and fits a much smaller one, or hides it.

@@ -3,7 +3,7 @@
   const blank = $('show-blank'), historical = $('show-scenarios');
   const library = $('scenario-library'), grid = $('scenario-grid'), status = $('scenario-status');
   const hint = '选择开局后可自由编辑，保存为独立快照。CK3 细分至伯爵级领主，其他剧本包含开局集团或阵营。';
-  const keys = ['ck3-867', 'ck3-1066', 'ck3-1178', 'eu5-1337', 'vic3-1836', 'hoi4-1936', 'hoi4-1939'];
+  const keys = ['ck3-867', 'ck3-1066', 'ck3-1178', 'eu5-1337', 'eu4-1444', 'vic3-1836', 'hoi4-1936', 'hoi4-1939'];
   const records = new Map();
   let fromLibrary = false;
   window.MapScenarios = {

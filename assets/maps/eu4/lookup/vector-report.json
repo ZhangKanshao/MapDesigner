@@ -1,0 +1,9 @@
+{
+  "arcs": 11299,
+  "locations": 3359,
+  "input_points": 381217,
+  "vector_points": 136918,
+  "json_bytes": 1556334,
+  "gzip_bytes": 467065,
+  "simplification_tolerance": 0.65
+}
