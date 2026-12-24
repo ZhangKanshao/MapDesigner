@@ -58,6 +58,8 @@ function showName(point, level, label, key = '') {
 }
 
 async function inspectMapPoint() {
+  // The first layout can fire a scroll event before the hover layer has loaded.
+  if (!window.CountryHover) return;
   const point = hoverPoint;
   const sequence = ++hoverSequence;
   if (!point || mapDrag || mapLoading || restoringMapView || !image.naturalWidth) return window.CountryHover.clear();
@@ -130,7 +132,7 @@ function trackMapHover(event) {
   scheduleNameLookup();
 }
 function endMapHover() {
-  window.CountryHover.clear();
+  window.CountryHover?.clear();
   window.MapSelection?.hover(null);
   hoverPoint = null;
   clearNameTooltip();

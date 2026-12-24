@@ -9,6 +9,16 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     const page = await browser.newPage({ viewport: { width: 1440, height: 920 } });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
+    async function pick(id, value, checkLabel = false) {
+      const control = page.locator('#' + id);
+      if (checkLabel) {
+        await page.locator('label[for="' + id + '"]').click({ position: { x: 8, y: 14 } });
+        assert.equal(await control.evaluate(el => el.matches(':open')), false, id + ' label opened menu');
+      }
+      await control.click();
+      await control.locator('option[value="' + value + '"]').click({ timeout: 3000 });
+      assert.equal(await control.inputValue(), value);
+    }
     for (const url of [pathToFileURL(path.resolve(__dirname, '../index.html')).href + '#map', 'http://127.0.0.1:4173/#map']) {
       await page.goto(url);
       await page.waitForFunction(() => document.querySelector('#basemap').naturalWidth === 16384);
@@ -54,7 +64,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
       await page.locator('#map-zoom').fill('300');
       for (const level of ['province', 'area', 'region', 'subcontinent', 'continent', 'location']) {
         const before = await page.locator('#map-viewport').evaluate(el => [el.scrollLeft, el.scrollTop]);
-        await page.locator('#admin-level').selectOption(level);
+        await pick('admin-level', level, level === 'province');
         await page.waitForFunction(level => {
           const image = document.querySelector('#basemap');
           return loadedAdminLevel === level && !mapLoading && image.complete && image.naturalWidth === 16384;
@@ -84,7 +94,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
       await page.waitForFunction(() => document.querySelector('#basemap').src.endsWith('/basemap.png') && document.querySelector('#map-message').hidden);
       await page.locator('#map-zoom').fill('100');
       // Border visibility is independent of the selected naming granularity.
-      await page.locator('#toggle-boundaries').selectOption('hidden');
+      await pick('toggle-boundaries', 'hidden', true);
       await page.waitForFunction(() => new URL(document.querySelector('#basemap').src).pathname.endsWith('basemap-no-borders.png') && document.querySelector('#map-message').hidden);
       assert.equal(await page.locator('#location-legend').isVisible(), false);
       await page.locator('#map-zoom').fill('1000');
@@ -109,7 +119,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
         await page.waitForFunction(expected => !document.querySelector('#name-tooltip').hidden && document.querySelector('#name-tooltip-label').textContent === expected, name);
       }
       await page.screenshot({ path: 'output/map-hover-name.png' });
-      await page.locator('#toggle-boundaries').selectOption('plots');
+      await pick('toggle-boundaries', 'plots');
       await page.waitForFunction(() => !mapLoading && loadedAdminLevel === 'continent' && loadedBoundaryDisplay === 'plots');
       await page.locator('#save-map').hover();
       assert.equal(await page.locator('#name-tooltip').isVisible(), false);

@@ -76,6 +76,23 @@ main .topbar, #map .map-toolbar {
 #map .admin-control select, #map .map-tools #map-labels-button {
   color:var(--ink); background:var(--control); border:0; height:33px; padding:0 9px; border-radius:6px; gap:8px;
 }
+/* Keep the two dropdowns inside the editor's top layer, above the map. */
+@supports (appearance:base-select) {
+  #map .admin-control select, #map .admin-control select::picker(select) { appearance:base-select }
+  #map .admin-control select { align-items:center; justify-content:space-between; gap:5px }
+  #map .admin-control select:is(:hover,:open) { background:var(--selected) }
+  #map .admin-control select::picker-icon {
+    content:""; width:6px; height:6px; margin:0 3px 3px; border:solid currentColor;
+    border-width:0 1.6px 1.6px 0; transform:rotate(45deg);
+  }
+  #map .admin-control select::picker(select) {
+    margin-top:4px; padding:4px; background:var(--surface); color:var(--ink);
+    border:1px solid var(--line); border-radius:8px; box-shadow:var(--raised);
+  }
+  #map .admin-control option { padding:8px 10px; gap:8px; border-radius:5px; cursor:pointer; font:inherit }
+  #map .admin-control option:checked { color:var(--accent); background:var(--control); font-weight:600 }
+  #map .admin-control option:is(:hover,:focus-visible) { background:var(--selected); outline:0 }
+}
 #map .map-tools button.map-tool-button:enabled:hover,
 #map .map-tools #map-labels-button:is(:hover,:has(+ :popover-open)) { background:var(--selected) }
 #map .map-tools button.map-tool-button:is([aria-pressed=true],[aria-expanded=true]) {

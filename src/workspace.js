@@ -15,18 +15,41 @@
     return new Promise((resolve, reject) => {
       const tx = db.transaction(store, 'readwrite');
       const request = action(tx.objectStore(store));
-      tx.oncomplete = () => resolve(request.result);
+      tx.oncomplete = () => resolve(request?.result);
       tx.onabort = () => reject(tx.error);
     });
+  }
+  async function removeDrafts(items, all = false) {
+    // Delete just the listed keys. The active autosave shares this store.
+    const keys = items.map(item => item.key).filter(id => id !== key);
+    if (!keys.length) return;
+    const question = all ? `删除列表中的全部 ${keys.length} 份恢复稿？` : '删除此本地恢复稿？';
+    if (!confirm(question + '此操作无法撤销，已保存的快照和当前地图不受影响。')) return;
+    const section = $('recovery-drafts');
+    section.inert = true;
+    try {
+      await transact(s => {
+        for (const id of keys) s.delete(id);
+      });
+      await refresh();
+    } catch {
+      $('snapshot-library-status').textContent = '未能完成恢复稿清理，请重新打开列表检查。';
+    } finally {
+      section.inert = false;
+    }
   }
   function showResume() {
     resume.hidden = !active && !drafts.length;
     resume.querySelector('p').textContent = active ? title + ' · ' + MapTemplate.label : drafts[0]?.caption || drafts[0]?.title || '';
     $('project-title').textContent = title;
     $('project-title').title = title;
-    for (const row of document.querySelectorAll('.draft-row')) row.remove();
+    const listed = drafts.filter(d => d.key !== key);
+    $('recovery-drafts').hidden = !listed.length;
+    $('draft-count').textContent = listed.length;
+    $('delete-all-drafts').onclick = () => removeDrafts(listed, true);
     const section = $('draft-list');
-    for (const item of drafts.filter(d => d.key !== key)) {
+    section.replaceChildren();
+    for (const item of listed) {
       const row = document.createElement('div');
       row.className = 'draft-row';
       const open = document.createElement('button'), remove = document.createElement('button');
@@ -34,15 +57,10 @@
       open.textContent = (item.caption || item.title) + ' · ' + new Date(item.time).toLocaleString();
       open.onclick = () => recover(item);
       remove.textContent = '删除恢复稿';
-      remove.onclick = async () => {
-        if (!confirm('删除此本地恢复稿？正式快照将保留。')) return;
-        await transact(s => s.delete(item.key));
-        await refresh();
-      };
+      remove.onclick = () => removeDrafts([item]);
       row.append(open, remove);
       section.append(row);
     }
-    section.hidden = !section.children.length;
   }
   async function refresh() {
     drafts = (await transact(s => s.getAll())).sort((a,b) => b.time-a.time);

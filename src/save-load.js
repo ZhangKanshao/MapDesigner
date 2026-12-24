@@ -315,6 +315,31 @@
     finally { setWorking(false); }
   });
 
+  function parseCountry(country, template = window.MapTemplate) {
+    if (!country || typeof country.id !== 'string' || !/^[\w-]{1,100}$/.test(country.id) || typeof country.name !== 'string' || country.name.length > 100 || typeof country.description !== 'string' || country.description.length > 2000 || typeof country.color !== 'string' || !/^#[\da-f]{6}$/i.test(country.color)) throw new Error('国家数据无效。');
+    if (country.countryType !== undefined && typeof country.countryType !== 'string') throw new Error('国家类型无效。');
+    const name = country.name.trim(), countryType = country.countryType?.trim(), color = country.color.toLowerCase();
+    const fullName = window.CountryStore.fullName({ name, countryType });
+    if ((countryType && !name) || fullName.length > 100) throw new Error('国家名称或类型无效。');
+    const capital = country.capital;
+    if (capital !== undefined && capital !== null && (!Number.isInteger(capital.locationId) || capital.locationId < 1 || !Number.isFinite(capital.x) || !Number.isFinite(capital.y) || capital.x < 0 || capital.x >= template.width || capital.y < 0 || capital.y >= template.height)) throw new Error('首都数据无效。');
+    const suzerainId = country.suzerainId;
+    if (suzerainId != null && (typeof suzerainId !== 'string' || suzerainId === country.id)) throw new Error('宗主关系无效。');
+    if (country.tributary !== undefined && (typeof country.tributary !== 'boolean' || (country.tributary && !suzerainId))) throw new Error('朝贡关系无效。');
+    return { id: country.id, name, ...(countryType ? { countryType } : {}), description: country.description, color, ...(suzerainId == null ? {} : { suzerainId }), ...(country.tributary ? { tributary: true } : {}), ...(capital === undefined ? {} : { capital: capital ? { locationId: capital.locationId, x: capital.x, y: capital.y } : null }) };
+  }
+
+  async function validateCapitals(countries, metadata, kinds, lookup) {
+    for (const country of countries) if (country.capital) {
+      const capital = country.capital, y = Math.floor(capital.y), x = Math.floor(capital.x), band = Math.floor(y / 256);
+      if (!metadata.locations[capital.locationId] || kinds[capital.locationId] === 1) throw new Error('首都地块无效。');
+      const row=(await lookup(`band-${band}.js`))[y%256];
+      let low = 0, high = row.length / 2;
+      while (low < high) { const mid = (low + high) >>> 1; if (x < row[mid * 2]) high = mid; else low = mid + 1; }
+      if (row[low * 2 + 1] !== capital.locationId) throw new Error('首都标记不在指定地块内。');
+    }
+  }
+
   async function validateSnapshot(data) {
     if (!data || data.format !== 'MapDesignerSnapshot' || data.formatVersion !== 1) throw new Error('不是支持的 MapDesigner snapshot。');
     const template=window.MapTemplates.forSnapshot(data.map),same=template.key===window.MapTemplate.key;
@@ -340,20 +365,12 @@
     const aiPromptId = window.AIPrompts.validateSelection(data.aiPromptId);
     const reserved = new Set(Object.values(mapAppearance));
     const countries = data.countries.map(country => {
-      if (!country || typeof country.id !== 'string' || !/^[\w-]{1,100}$/.test(country.id) || typeof country.name !== 'string' || country.name.length > 100 || typeof country.description !== 'string' || country.description.length > 2000 || !/^#[\da-f]{6}$/i.test(country.color)) throw new Error('快照中的国家数据无效。');
-      if (country.countryType !== undefined && typeof country.countryType !== 'string') throw new Error('快照中的国家类型无效。');
-      const name = country.name.trim(), countryType = country.countryType?.trim(), color = country.color.toLowerCase();
-      const fullName = window.CountryStore.fullName({ name, countryType });
-      if ((countryType && !name) || fullName.length > 100) throw new Error('快照中的国家名称或类型无效。');
+      country = parseCountry(country, template);
+      const {color} = country, fullName = CountryStore.fullName(country);
       const normalizedName = fullName.normalize('NFKC').toLowerCase();
       if (ids.has(country.id) || (fullName && names.has(normalizedName)) || colors.has(color) || reserved.has(color)) throw new Error('快照存在重复的国家名称、标识或冲突颜色。');
       ids.add(country.id); if (fullName) names.add(normalizedName); colors.add(color);
-      const capital = country.capital;
-      if (capital !== undefined && capital !== null && (!Number.isInteger(capital.locationId) || capital.locationId < 1 || !Number.isFinite(capital.x) || !Number.isFinite(capital.y) || capital.x < 0 || capital.x >= template.width || capital.y < 0 || capital.y >= template.height)) throw new Error('快照中的首都数据无效。');
-      const suzerainId = country.suzerainId;
-      if (suzerainId != null && (typeof suzerainId !== 'string' || suzerainId === country.id)) throw new Error('快照中的宗主关系无效。');
-      if (country.tributary !== undefined && (typeof country.tributary !== 'boolean' || (country.tributary && !suzerainId))) throw new Error('快照中的朝贡关系无效。');
-      return { id: country.id, name, ...(countryType ? { countryType } : {}), description: country.description, color, ...(suzerainId == null ? {} : { suzerainId }), ...(country.tributary ? { tributary: true } : {}), ...(capital === undefined ? {} : { capital: capital ? { locationId: capital.locationId, x: capital.x, y: capital.y } : null }) };
+      return country;
     });
     if (groups.some(group => group.memberIds.some(id => !ids.has(id)))) throw new Error('快照包含不存在的集团成员。');
     window.CountryStore.hierarchy(countries);
@@ -371,14 +388,7 @@
       if (!/^[1-9]\d*$/.test(id) || !metadata.locations[id] || !ids.has(country) || kinds[id] === 1) throw new Error('快照包含无效的地块归属。');
       owners[id] = country;
     }
-    for (const country of countries) if (country.capital) {
-      const capital = country.capital, y = Math.floor(capital.y), x = Math.floor(capital.x), band = Math.floor(y / 256);
-      if (!metadata.locations[capital.locationId] || kinds[capital.locationId] === 1) throw new Error('快照中的首都地块无效。');
-      const row=(await lookup(`band-${band}.js`))[y%256];
-      let low = 0, high = row.length / 2;
-      while (low < high) { const mid = (low + high) >>> 1; if (x < row[mid * 2]) high = mid; else low = mid + 1; }
-      if (row[low * 2 + 1] !== capital.locationId) throw new Error('首都标记不在指定地块内。');
-    }
+    await validateCapitals(countries, metadata, kinds, lookup);
     const boundaryDisplay=view.boundaryDisplay || (view.boundariesHidden ? 'hidden' : 'plots');
     return { mapAppearance, countryLabels, countries, groups, aiChat, aiPromptId, painting: { ...painting, owners },
       view: { zoom: view.zoom, adminLevel: level, boundaryDisplay, boundariesHidden: boundaryDisplay !== 'plots', center: { ...view.center } } };
@@ -481,6 +491,23 @@
     updateLibraryControls();
   }
   query.oninput = sort.onchange = filterLibrary;
+  function addThumbnail(button, thumbnail) {
+    const prefix = 'data:image/png;base64,';
+    if (!thumbnail?.startsWith(prefix)) return;
+    // The image policy allows blob URLs, but not embedded data URLs.
+    let bytes;
+    try {
+      bytes = Uint8Array.from(atob(thumbnail.slice(prefix.length)), ch => ch.charCodeAt(0));
+    } catch { return; }
+    const url = URL.createObjectURL(new Blob([bytes], {type:'image/png'}));
+    const preview = document.createElement('img');
+    preview.className = 'snapshot-thumb';
+    preview.alt = '';
+    preview.onload = () => URL.revokeObjectURL(url);
+    preview.onerror = () => { URL.revokeObjectURL(url); preview.remove(); };
+    preview.src = url;
+    button.append(preview);
+  }
   async function refreshLibrary() {
     if (libraryBusy) return;
     libraryBusy = true;selectedSnapshot=null; library.replaceChildren();updateLibraryControls(); libraryStatus.textContent = '正在读取快照…';
@@ -547,12 +574,7 @@
           });
         });
         Object.assign(row.dataset, { name:file.name, date:file.modifiedAt, size:file.size });
-        if (file.thumbnail) {
-          const preview = document.createElement('img');
-          preview.src = file.thumbnail; preview.alt = '';
-          preview.className = 'snapshot-thumb'; preview.onclick = () => button.click();
-          row.append(preview);
-        }
+        addThumbnail(button, file.thumbnail);
         row.append(button,rename);library.append(row);
       }
       filterLibrary();
@@ -668,7 +690,7 @@
       }
     }
   });
-  window.MapProject = { snapshot, capture: captureProject, openText, validateSnapshot, capturePNG, createBlank,
+  window.MapProject = { snapshot, capture: captureProject, openText, validateSnapshot, parseCountry, validateCapitals, capturePNG, createBlank,
     contextTitles: () => [snapshotSource?.filename.replace(/\.(mapdesign|json)$/i, ''), snapshotTitle] };
 
   const unlockStartupChat = window.AIChat.lockProject();

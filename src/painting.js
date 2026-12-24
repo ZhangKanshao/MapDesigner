@@ -142,8 +142,11 @@
   }
   async function pickCountry(pixel) {
     const request = ++countryPickRequest;
-    const isCurrent = () => request === countryPickRequest && mode === 'pan' &&
-      !mapLoading && !restoringMapView && !CountryCapitals.selected() && !GroupStore.pickingMember();
+    const initialMode = mode;
+    const isCurrent = () => request === countryPickRequest && mode === initialMode &&
+      !mapLoading && !restoringMapView && !CountryCapitals.selected() &&
+      !GroupStore.pickingMember() && !CountryStore.pickingSuzerain();
+    if (!isCurrent()) return;
     try {
       const id = await locationAt(pixel, await ready());
       await operationQueue;
@@ -152,6 +155,13 @@
       if (isCurrent()) status.textContent = '无法读取地块，请重试。';
     }
   }
+  // Inspect the visible owner without routing the right click through the active brush.
+  surface.addEventListener('contextmenu', event => {
+    event.preventDefault();
+    if (event.button !== 2 || (event.buttons & 1) || mapDrag) return;
+    const pixel = getPixel({ x: event.clientX, y: event.clientY });
+    if (pixel) pickCountry(pixel);
+  });
   window.addEventListener('map-click', event => {
     if (mapLoading || restoringMapView) return;
     if (window.CountryCapitals?.selected()) return;
@@ -371,6 +381,25 @@
   image.addEventListener('load', scheduleRender);
   updateTools();
   updateUndo();
+  function applyCountryBatch({ revision, countries, changes }, label) {
+    return enqueue(async () => {
+      await ready();
+      if (revision !== paintRevision) throw new Error(label === '导入国家' ? '地图已更新，请重新打开国家预设。' : '地图已更新，请根据当前地图重新生成草案。');
+      window.MapAppearance.validate(window.MapAppearance.capture(), countries);
+      const before = window.CountryStore.list();
+      if (changes.some(([id, owner]) => locks.has(owners[id]) || locks.has(owner))) throw new Error('操作涉及已锁定国家，请先解除锁定。');
+      const previousOwners = changes.map(([id]) => [id, owners[id] || null]);
+      const changedCountries = JSON.stringify(before) !== JSON.stringify(countries);
+      if (!changedCountries && !changes.length) return;
+      for (const [id, owner] of changes) owners[id] = owner;
+      remember({ label, changes: previousOwners, countries: changedCountries ? before : undefined });
+      if (changedCountries) window.CountryStore.restore(countries);
+      else persist();
+      status.textContent = label === '导入国家'
+        ? `已导入 ${countries.length - before.length} 个国家，更新 ${changes.length} 个地块`
+        : `已应用 AI 草案，更新 ${changes.length} 个地块`;
+    });
+  }
   window.MapPainting = {
     brush: currentBrush, targets, blocked, ready,
     locked: () => [...locks],
@@ -380,21 +409,8 @@
     ownerOf: id => owners[id] || null,
     displayOwners: () => ({ ...renderOwners(MapAppearance.capture().vassalDepth) }),
     revision: () => paintRevision,
-    applyAIDraft: ({ revision, countries, changes }) => enqueue(async () => {
-      await ready();
-      if (revision !== paintRevision) throw new Error('地图已更新，请根据当前地图重新生成草案。');
-      window.MapAppearance.validate(window.MapAppearance.capture(), countries);
-      const before = window.CountryStore.list();
-      if (changes.some(([id, owner]) => locks.has(owners[id]) || locks.has(owner))) throw new Error('草案涉及已锁定国家，请先解除锁定。');
-      const previousOwners = changes.map(([id]) => [id, owners[id] || null]);
-      const changedCountries = JSON.stringify(before) !== JSON.stringify(countries);
-      if (!changedCountries && !changes.length) return;
-      for (const [id, owner] of changes) owners[id] = owner;
-      remember({ label: 'AI 编辑地图', changes: previousOwners, countries: changedCountries ? before : undefined });
-      if (changedCountries) window.CountryStore.restore(countries);
-      else persist();
-      status.textContent = `已应用 AI 草案，更新 ${changes.length} 个地块`;
-    }),
+    applyAIDraft: draft => applyCountryBatch(draft, 'AI 编辑地图'),
+    importCountries: draft => applyCountryBatch(draft, '导入国家'),
     locationAtPoint: async point => {
       const pixel = getPixel(point); if (!pixel) return null;
       const metadata = await ready(), id = await locationAt(pixel, metadata);

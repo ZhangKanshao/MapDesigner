@@ -89,12 +89,44 @@ const url = require('node:url').pathToFileURL(require('node:path').resolve('inde
     await click('create-country');await page.fill('#country-name','临时国家');await click('confirm-country');
     await page.waitForFunction(()=>document.querySelector('#draft-status').textContent==='恢复稿已保存');
     await replace('discard');
+    // Add older local copies alongside the draft that will be resumed.
+    await page.evaluate(()=>new Promise((resolve,reject)=>{
+      const open=indexedDB.open('mapdesigner-workspace');
+      open.onsuccess=()=>{
+        const tx=open.result.transaction('drafts','readwrite'), store=tx.objectStore('drafts');
+        const all=store.getAll();
+        all.onsuccess=()=>{
+          for(let i=0;i<4;i++)store.put({...all.result[0],key:'test-'+i,caption:'历史恢复稿 '+i,time:Date.now()-3600000*(i+1)});
+        };
+        tx.oncomplete=()=>{open.result.close();resolve();};
+        tx.onabort=()=>reject(tx.error);
+      };
+    }));
     await page.goto(url);await page.reload();
     await click('resume-project');await ready();
     assert.ok(await page.locator('#undo-map').isDisabled());
     assert.equal(await count(),before);
     assert.equal((await overrides())[0].angle,25);
     await shot('resume');
+    await click('nav-home');
+    await page.evaluate(()=>{window.showDirectoryPicker=async()=>({async *entries(){}});});
+    await click('open-snapshot');
+    const draftCount=()=>page.locator('#draft-list .draft-row').count();
+    assert.equal(await draftCount(),4);
+    await shot('drafts');
+    page.once('dialog',d=>d.dismiss());
+    await click('delete-all-drafts');
+    assert.equal(await draftCount(),4);
+    page.once('dialog',d=>d.accept());
+    await page.locator('.draft-row button:last-child').first().click();
+    await page.waitForFunction(()=>document.querySelectorAll('.draft-row').length===3);
+    page.once('dialog',d=>d.accept());
+    await click('delete-all-drafts');
+    await page.waitForSelector('#recovery-drafts',{state:'hidden'});
+    assert.equal(await draftCount(),0);
+    await page.reload();
+    await click('resume-project');await ready();
+    assert.equal(await count(),before);
     await page.setViewportSize({width:900,height:640});
     await page.waitForTimeout(250);
     await page.evaluate(()=>MapPainting.waitForRender());

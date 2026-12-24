@@ -36,8 +36,18 @@ body:has(#map:not([hidden])) .topbar{display:none}
 #save-form #save-overwrite-hint{margin:-10px 0 16px;overflow-wrap:anywhere}
 .library-tools,.draft-row{display:flex;gap:8px;margin:8px 0;font-size:12px}
 .library-tools input,.draft-row button:first-child{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#draft-list{max-height:122px;overflow:auto}
-.snapshot-thumb{width:86px;max-height:54px;border-radius:5px;margin-right:8px;cursor:pointer}
+#recovery-drafts{margin:14px 0;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.draft-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.draft-heading h3{margin:0;font-size:13px}
+#draft-count{font-weight:400;color:var(--muted)}
+#delete-all-drafts{color:#af443b;padding:4px}
+[data-theme=dark] #delete-all-drafts{color:#ffaaa3}
+#delete-all-drafts:hover{text-decoration:underline;text-underline-offset:3px}
+#recovery-drafts:has(+ #snapshot-library:empty){border-bottom:0;margin-bottom:0;padding-bottom:0}
+#draft-list{max-height:114px;overflow:auto;overscroll-behavior:contain}
+.draft-row{margin:0 0 6px}
+.draft-row:last-child{margin-bottom:0}
+.draft-row button:first-child{text-align:left}
 [data-theme=dark] :is(.work-panel,.work-panel select,.work-panel input:not([type=checkbox]),.library-tools input,.library-tools select){background:#233143;color:#e3edf7;border-color:#425369}
 [data-theme=dark] #workspace-panel small{color:#acd7d1}
 

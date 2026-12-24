@@ -328,12 +328,28 @@ const url = require('node:url').pathToFileURL(require('node:path').resolve('inde
     await clickWales();
     await page.click('#country-info-brush');
     const england = await hover('ENG',1);
+    // Inspect another country while painting, then continue with the original brush.
+    const painting = () => page.evaluate(()=>MapPainting.capture());
+    const beforePick = await painting();
+    await page.mouse.click(england.x,england.y,{button:'right'});
+    await dialog.waitFor({state:'visible',timeout:3000});
+    assert.equal(await page.inputValue('#country-name'),selected.find(c=>c.id==='ENG').name);
+    await page.click('#close-country-dialog');
+    assert.deepEqual(await painting(),beforePick);
     await page.mouse.click(england.x,england.y);
     await page.waitForFunction(()=>MapPainting.ownerOf(583)==='WLS');
     await page.click('#erase-map');
     await page.mouse.click(england.x,england.y);
     await page.waitForFunction(()=>!MapPainting.ownerOf(583));
     assert.equal(await dialog.isVisible(),false);
+    await page.mouse.click(england.x,england.y,{button:'right'});
+    await page.evaluate(()=>MapPainting.whenIdle());
+    assert.equal(await dialog.isVisible(),false);
+    await page.mouse.click(wales.x,wales.y,{button:'right'});
+    await dialog.waitFor({state:'visible',timeout:3000});
+    assert.equal(await page.inputValue('#country-name'),selected.find(c=>c.id==='WLS').name);
+    await page.click('#country-info-brush');
+    assert.equal(await page.evaluate(()=>CountryStore.selected()),'WLS');
     await page.evaluate(async () => {
       const saved = MapProject.snapshot('nested');
       saved.countries.find(c=>c.id==='WLS').suzerainId = 'LAN';

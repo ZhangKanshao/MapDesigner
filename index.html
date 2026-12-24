@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="src/styles.css">
   <link rel="stylesheet" href="src/map.css">
   <link rel="stylesheet" href="src/countries.css">
+  <link rel="stylesheet" href="src/country-presets.css">
   <link rel="stylesheet" href="src/save-load.css">
   <link rel="stylesheet" href="src/settings.css">
   <link rel="stylesheet" href="src/ai.css">
@@ -46,6 +47,7 @@
   <script src="src/label-editor.js" defer></script>
   <script src="src/workspace.js" defer></script>
   <script src="src/save-load.js" defer></script>
+  <script src="src/country-presets.js" defer></script>
   <script src="src/scenarios.js" defer></script>
 </head>
 <body>
@@ -200,6 +202,7 @@
           <div class="country-panel-heading">
             <h2>国家<small id="country-count"></small></h2>
             <div class="country-panel-actions">
+              <button id="open-country-presets" type="button" aria-label="国家预设" title="国家预设 · 导入和导出国家"><svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 4h6v16H4zM7 8h3M13 5l5-1 3 15-5 1zM14 9l5-1"/></svg></button>
               <button id="toggle-country-list" type="button" aria-expanded="true" aria-controls="country-panel-scroll" aria-label="收起国家列表" title="收起国家列表"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
               <button id="create-country" type="button" aria-label="创建国家" title="创建国家">＋</button>
             </div>
@@ -225,7 +228,7 @@
           </div></div>
         </aside>
         </div>
-        <div class="map-viewport" id="map-viewport" tabindex="0" aria-label="地图视口，按住鼠标左键拖动地图，或使用滚动条查看">
+        <div class="map-viewport" id="map-viewport" tabindex="0" aria-label="地图视口，按住鼠标左键拖动地图，右键点击领土查看国家信息">
           <div class="map-surface" id="map-surface"><img id="basemap" alt="Europa Universalis V 地图：水域、荒地、地块及行政边界" draggable="false"></div>
         </div>
         <div id="select-rect" hidden></div>
@@ -302,7 +305,7 @@
           <output id="zoom-value" for="map-zoom">100%</output>
         </div>
       </div>
-      <footer class="map-footer"><div class="legend"><span><i class="water"></i>海洋 / 河流</span><span><i class="wasteland"></i>荒地</span><span><i class="land"></i>地块</span><span id="location-legend"><i class="boundary"></i>Location 分界</span><span id="admin-legend" hidden><i class="admin-boundary"></i><span id="admin-legend-label">行政区划分界</span></span></div><span id="active-tool"></span><span id="paint-status" role="status"></span><span>Ctrl 连刷 · Shift 多选 · 拖动平移</span></footer>
+      <footer class="map-footer"><div class="legend"><span><i class="water"></i>海洋 / 河流</span><span><i class="wasteland"></i>荒地</span><span><i class="land"></i>地块</span><span id="location-legend"><i class="boundary"></i>Location 分界</span><span id="admin-legend" hidden><i class="admin-boundary"></i><span id="admin-legend-label">行政区划分界</span></span></div><span id="active-tool"></span><span id="paint-status" role="status"></span><span>右键选国 · Ctrl 连刷 · Shift 多选 · 拖动平移</span></footer>
     </section>
   </main>
   <dialog id="ai-chat-dialog" aria-labelledby="ai-chat-title">
@@ -426,6 +429,46 @@
       </div>
     </form>
   </dialog>
+  <dialog id="country-presets" aria-labelledby="preset-heading">
+    <div class="country-dialog-heading">
+      <div><h2 id="preset-heading">国家预设</h2><small id="preset-template"></small></div>
+      <button type="button" class="dialog-close" id="close-presets" aria-label="关闭国家预设">×</button>
+    </div>
+    <div class="preset-tools">
+      <div class="preset-tabs">
+        <button id="preset-library" aria-pressed="true">本地预设</button>
+        <button id="preset-current" aria-pressed="false">当前地图</button>
+      </div>
+      <input type="file" id="preset-file" accept=".json" hidden>
+      <button class="map-tool-button" id="preset-read">从文件导入</button>
+    </div>
+    <div class="preset-tools">
+      <input type="search" id="preset-search" placeholder="搜索国家或预设名称" aria-label="搜索国家或预设名称">
+      <label><input type="checkbox" id="preset-all">全选</label>
+    </div>
+    <div id="preset-list"></div>
+    <div class="preset-tools" id="preset-options">
+      <label><input type="checkbox" id="preset-territory" checked>带入领土</label>
+      <label><input type="checkbox" id="preset-overwrite">覆盖已着色地块</label>
+    </div>
+    <p id="preset-hint"></p>
+    <p id="preset-status" role="status" hidden></p>
+    <div class="country-dialog-footer">
+      <button class="map-tool-button" id="preset-remove" disabled>删除预设</button>
+      <button class="map-tool-button" id="preset-export" disabled>导出文件</button>
+      <button class="primary" id="preset-apply" disabled>导入地图</button>
+    </div>
+  </dialog>
+
+  <dialog id="preset-confirm" class="work-panel" aria-labelledby="preset-confirm-title" aria-describedby="preset-confirm-message">
+    <h3 id="preset-confirm-title"></h3>
+    <p id="preset-confirm-message"></p>
+    <form method="dialog" class="country-dialog-footer">
+      <button value="cancel" class="map-tool-button" autofocus>取消</button>
+      <button value="confirm" class="primary" id="preset-confirm-action"></button>
+    </form>
+  </dialog>
+
   <dialog id="country-dialog" aria-labelledby="country-dialog-title">
     <form id="country-form" class="dialog-scroll" novalidate>
       <div class="country-dialog-heading"><div><span class="eyebrow">NEW COUNTRY</span><h2 id="country-dialog-title">创建国家</h2></div><button type="button" id="close-country-dialog" class="dialog-close" aria-label="关闭创建国家">×</button></div>
@@ -486,7 +529,14 @@
       <p id="snapshot-folder" class="snapshot-folder"></p>
       <p id="snapshot-library-status" role="status"></p>
       <div class="library-tools"><input id="library-query" type="search" placeholder="搜索文件名" aria-label="搜索文件名"><select id="library-sort" aria-label="排列方式"><option value="date">最近更新</option><option value="name">按名称</option><option value="size">按大小</option></select></div>
-      <div id="draft-list" hidden></div><div id="snapshot-library"></div>
+      <section id="recovery-drafts" aria-labelledby="draft-heading" hidden>
+        <div class="draft-heading">
+          <h3 id="draft-heading">恢复稿 <span id="draft-count"></span></h3>
+          <button id="delete-all-drafts" class="text-button" type="button" aria-label="删除全部恢复稿">全部删除</button>
+        </div>
+        <div id="draft-list"></div>
+      </section>
+      <div id="snapshot-library"></div>
       <div class="country-dialog-footer centered-dialog-actions"><button id="load-selected-snapshot" class="primary" disabled>加载</button><button id="delete-selected-snapshot" class="map-tool-button" disabled>删除</button></div>
     </div>
   </dialog>

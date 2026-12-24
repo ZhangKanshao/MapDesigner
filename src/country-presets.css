@@ -1,0 +1,50 @@
+#country-presets {
+  width:min(560px, calc(100vw - 40px)); max-height:calc(100vh - 48px);
+  padding:24px 26px; border:1px solid var(--line); border-radius:12px;
+  background:var(--surface); color:var(--ink); font-size:13px;
+}
+#country-presets[open] { display:flex; flex-direction:column; gap:14px }
+#country-presets .country-dialog-heading { margin:0 }
+#preset-template { display:block; margin-top:5px; color:var(--muted) }
+.preset-tools, .preset-tabs, .preset-row, .preset-row label, .preset-tools label {
+  display:flex; align-items:center; gap:10px;
+}
+.preset-tools { justify-content:space-between }
+.preset-tabs { gap:2px; background:var(--control); border-radius:7px; padding:3px }
+.preset-tabs button {
+  border:0; background:transparent; color:var(--muted); font-size:13px;
+  padding:7px 16px; border-radius:5px; cursor:pointer;
+}
+.preset-tabs [aria-pressed=true] { background:var(--surface); color:var(--ink); box-shadow:0 1px 4px #13253115; font-weight:600 }
+#country-presets input[type=search], .preset-row input[type=text] {
+  flex:1; min-width:0; padding:8px 10px; font:inherit; background:var(--surface);
+  border:1px solid var(--line); border-radius:6px; color:var(--ink);
+}
+#country-presets input[type=checkbox] { margin:0; accent-color:var(--primary); flex:none }
+#country-presets label { cursor:pointer }
+#preset-list {
+  height:clamp(130px, 39vh, 400px); min-height:85px; overflow-y:auto; overscroll-behavior:contain;
+  border:1px solid var(--line); border-radius:8px; scrollbar-width:thin;
+}
+#preset-list:has(> p) { display:grid; place-items:center; padding:16px; text-align:center; line-height:1.8; color:var(--muted) }
+.preset-row { padding:0 12px; gap:6px }
+.preset-row + .preset-row { border-top:1px solid var(--line) }
+.preset-row:hover { background:var(--control) }
+.preset-row:has(:checked) { background:var(--selected) }
+.preset-row label { flex:1; min-width:0; padding-block:10px }
+.preset-row .preset-name { min-width:0 }
+.preset-row .preset-name, .preset-row small { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.preset-row small { font-size:11px; color:var(--muted); margin-top:4px }
+.preset-row .map-tool-button { padding:5px 8px; font-size:12px }
+#preset-options { justify-content:flex-start; gap:22px }
+#preset-options label:has(:disabled) { opacity:.5; cursor:default }
+#country-presets p { margin:0; font-size:12px; line-height:1.6; color:var(--muted); overflow-wrap:anywhere }
+#country-presets #preset-status { color:var(--accent) }
+#country-presets #preset-status[data-error=true], #country-presets #preset-remove { color:#bd5347 }
+#country-presets .country-dialog-footer { margin-top:0; padding-top:15px }
+#country-presets #preset-remove { margin-right:auto }
+#country-presets [hidden] { display:none }
+#preset-confirm.work-panel { width:380px; padding:22px; color:var(--ink); background:var(--surface) }
+#preset-confirm h3 { margin:0 0 12px; font-size:17px }
+#preset-confirm p { margin:0; color:var(--muted) }
+#preset-confirm .country-dialog-footer { margin-top:18px; padding-top:14px }

@@ -27,10 +27,15 @@ async function check(page,kind){
  await fs.unlink(path.join(snapshots,'ui-save_分享.mapdesign'));
  await page.locator('#close-save-dialog').click();assert.ok((await fs.stat(path.join(snapshots,'ui-save.mapdesign'))).isFile());await fs.unlink(path.join(snapshots,'ui-save.mapdesign'));
  const original=await page.evaluate(()=>MapProject.capture()),saved={...original,countries:[{id:'saved',name:'加载后的国家',description:'',color:'#499483'}],view:{...original.view,zoom:950,adminLevel:'area',paintLevel:'province',namesEnabled:false,boundaryDisplay:'countries',boundariesHidden:true}};
- await fs.writeFile(path.join(snapshots,'A.mapdesign'),JSON.stringify(saved));await fs.writeFile(path.join(snapshots,'B.json'),JSON.stringify(original));const outside=path.join(directory,'outside.mapdesign');await fs.writeFile(outside,'outside sentinel');await fs.writeFile(path.join(snapshots,'keep.txt'),'not a snapshot');
+ await fs.writeFile(path.join(snapshots,'A.mapdesign'),JSON.stringify(saved));await fs.writeFile(path.join(snapshots,'B.json'),JSON.stringify({...original,thumbnail:copy.thumbnail}));const outside=path.join(directory,'outside.mapdesign');await fs.writeFile(outside,'outside sentinel');await fs.writeFile(path.join(snapshots,'keep.txt'),'not a snapshot');
  await page.locator('#nav-home').click();await page.locator('#open-snapshot').click();await page.waitForFunction(()=>document.querySelectorAll('.snapshot-entry').length===2&&!document.querySelector('#open-snapshot').disabled);
  assert.equal(await page.locator('#refresh-snapshots').count(),0);assert.equal(await page.locator('#cancel-load').count(),0);assert.equal(await page.locator('#load-selected-snapshot').isDisabled(),true);assert.equal(await page.locator('#delete-selected-snapshot').isDisabled(),true);
  const a=page.locator('.snapshot-entry[data-snapshot="A.mapdesign"]'),b=page.locator('.snapshot-entry[data-snapshot="B.json"]');await b.click();assert.equal(await b.getAttribute('aria-pressed'),'true');assert.equal(await a.getAttribute('aria-pressed'),'false');assert.deepEqual(await page.evaluate(()=>CountryStore.list()),original.countries);assert.equal(await page.locator('#load-dialog').evaluate(d=>d.open),true);
+ for (const selector of ['.snapshot-entry','.snapshot-entry strong','.snapshot-entry small']) {
+   const starts=await page.locator(selector).evaluateAll(els=>els.map(el=>el.getBoundingClientRect().left));
+   assert.equal(starts[0],starts[1]);
+ }
+ await a.click();await b.locator('.snapshot-thumb').click();assert.equal(await b.getAttribute('aria-pressed'),'true');
  const beforeRename=await fs.readFile(path.join(snapshots,'B.json'),'utf8');
  const pencil=()=>page.locator('.snapshot-row').filter({has:page.locator('[data-snapshot="B.json"]')}).locator('.snapshot-rename');
  await pencil().click();const nameInput=page.getByRole('textbox',{name:'新的快照名称'});await nameInput.fill('../bad');await nameInput.press('Enter');await page.waitForFunction(()=>document.querySelector('#snapshot-library-status').textContent.includes('无效字符'));
