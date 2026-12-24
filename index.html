@@ -170,10 +170,10 @@
         <button id="cancel-suzerain-pick" type="button" class="map-tool-button">取消点选（Esc）</button>
       </div>
       <div class="map-tools" role="toolbar" aria-label="地图显示工具">
-        <div class="toolbar-group granularity-controls"><label class="admin-control" for="admin-level">粒度<select id="admin-level"><option value="location">地块</option><option value="province">省份</option><option value="area">区域</option><option value="region">地区</option><option value="subcontinent">次大陆</option><option value="continent">大洲</option></select></label></div>
+        <div class="toolbar-group granularity-controls"><div class="admin-control"><span id="admin-level-label">粒度</span><select id="admin-level" aria-labelledby="admin-level-label"><option value="location">地块</option><option value="province">省份</option><option value="area">区域</option><option value="region">地区</option><option value="subcontinent">次大陆</option><option value="continent">大洲</option></select></div></div>
         <div class="toolbar-group settings-group" role="group" aria-label="地图外观">
           <span class="toolbar-group-label">外观</span>
-          <label class="admin-control" for="toggle-boundaries">边界显示<select id="toggle-boundaries"><option value="plots">显示地块边界</option><option value="countries">显示政治边界</option><option value="hidden">隐藏边界</option></select></label>
+          <div class="admin-control"><span id="toggle-boundaries-label">边界显示</span><select id="toggle-boundaries" aria-labelledby="toggle-boundaries-label"><option value="plots">显示地块边界</option><option value="countries">显示政治边界</option><option value="hidden">隐藏边界</option></select></div>
           <button id="map-labels-button" type="button" class="map-tool-button" popovertarget="map-labels-menu"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 8l10 5 10-5-10-5ZM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>地图标注<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4" stroke="currentColor" stroke-width="1.5" fill="none"/></svg></button>
           <div id="map-labels-menu" popover role="group" aria-label="地图标注">
             <label><input type="checkbox" data-label-setting="enabled">国家名称</label>

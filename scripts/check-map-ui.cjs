@@ -12,7 +12,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     async function pick(id, value, checkLabel = false) {
       const control = page.locator('#' + id);
       if (checkLabel) {
-        await page.locator('label[for="' + id + '"]').click({ position: { x: 8, y: 14 } });
+        await page.locator('#' + id + '-label').click();
         assert.equal(await control.evaluate(el => el.matches(':open')), false, id + ' label opened menu');
       }
       await control.click();
